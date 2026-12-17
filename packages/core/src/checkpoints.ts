@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { StudioError } from "./types.ts";
 
 export interface Checkpoint {
@@ -94,6 +94,66 @@ export async function protectRecords(root: string) {
     await git(root, "checkout", "HEAD", "--", path).catch(() => {});
     await git(root, "clean", "-fdq", "--", path);
   }
+}
+
+/**
+ * Files only the studio writes. A run that changes one fails. Their contents are compared, because some are git-ignored and
+ * the studio itself changes others between attempts. `.studio/` is left out: the studio writes there while an agent works.
+ */
+const WATCHED = [
+  "studio.json",
+  "assets/manifest.json",
+  "assets/versions",
+  "public/assets",
+  "CLAUDE.md",
+  "AGENTS.md",
+  "GEMINI.md",
+  ".claude",
+  ".agents",
+  ".cursor",
+];
+
+export interface Guard {
+  head: string;
+  files: Map<string, number | bigint>;
+}
+
+function fingerprints(root: string): Map<string, number | bigint> {
+  const found = new Map<string, number | bigint>();
+  const walk = (path: string) => {
+    if (!existsSync(path)) return;
+    const entries = (() => {
+      try {
+        return readdirSync(path, { withFileTypes: true });
+      } catch {
+        return null;
+      }
+    })();
+    if (!entries) return found.set(relative(root, path).replaceAll("\\", "/"), Bun.hash(readFileSync(path)));
+    for (const entry of entries) walk(join(path, entry.name));
+  };
+  for (const name of WATCHED) walk(join(root, name));
+  return found;
+}
+
+/** Take note of the studio's files before an agent runs, and again after the studio changes them itself. */
+export async function guardRecords(root: string, head?: string): Promise<Guard> {
+  return { head: head ?? (await git(root, "rev-parse", "HEAD").catch(() => "")), files: fingerprints(root) };
+}
+
+/** The studio's files an agent run changed, with `.git` when it made or moved commits. */
+export async function changedRecords(root: string, before: Guard): Promise<string[]> {
+  const changed = new Set<string>();
+  if ((await git(root, "rev-parse", "HEAD").catch(() => "")) !== before.head) changed.add(".git");
+  const now = fingerprints(root);
+  for (const [path, hash] of now) if (before.files.get(path) !== hash) changed.add(path);
+  for (const path of before.files.keys()) if (!now.has(path)) changed.add(path);
+  return [...changed].sort();
+}
+
+/** Undo commits an agent made, keeping the files as they are, so the attempt can be discarded like any other. */
+export async function restoreHead(root: string, head: string) {
+  if (head && (await git(root, "rev-parse", "HEAD").catch(() => "")) !== head) await git(root, "reset", "-q", "--soft", head);
 }
 
 /** Throw away an unfinished attempt and return to the latest checkpoint that passed. */

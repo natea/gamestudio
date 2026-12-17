@@ -11,8 +11,8 @@ What each agent offers headless (from each vendor's docs, December 2026; check a
 | Claude Code | `claude -p` | `--output-format stream-json` | `--resume <id>` | allow and deny lists per tool and path |
 | Codex | `codex exec` | `--json` (JSON Lines) | `codex exec resume <id>` | `--sandbox workspace-write` (no network); no per-path deny |
 | OpenCode | `opencode run` | `--format json` | `--session <id>` | `opencode.json` permission rules per tool and command |
-| Gemini CLI | `gemini -p` | `--output-format stream-json` | `--resume <id>` | `--approval-mode auto_edit`, allowed tools in settings |
-| Grok Build | `grok -p` | `--output-format streaming-json` | to confirm | `--permission-mode dontAsk` with `--allow` rules |
+| Gemini CLI | `gemini -p` | `--output-format stream-json` | `--resume <id>` | `--approval-mode auto_edit` with a `--policy` file (`--allowed-tools` is deprecated in 0.47) |
+| Grok Build | `grok-build agent -p` (Cursor's agent CLI under Grok Build's name) | `--output-format stream-json` | `--resume <session_id>` (verified) | `--trust` with the project's `.cursor/cli.json` allow and deny rules (verified) |
 
 ## Goals / Non-Goals
 
@@ -25,7 +25,7 @@ What each agent offers headless (from each vendor's docs, December 2026; check a
 - Choosing the model inside an agent. Each agent uses its own default or the user's own config.
 - Running two agents on one request, or a different agent for each game.
 - Agents that need an API key the studio would store. Each agent signs in with its own tool.
-- Cursor's CLI. See Open Questions.
+- A separate Cursor choice. Grok Build here is Cursor's agent CLI, so it is covered.
 
 ## Decisions
 
@@ -38,6 +38,8 @@ Each adapter owns its command line, its event parser and its readiness check, an
 ### 2. The studio checks protected files after every run
 
 After the agent exits, and before the build and playtest, the studio lists the files changed since the run began (`git status` against the last checkpoint). If any of `studio.json`, `assets/manifest.json`, `assets/versions/**`, `public/assets/**`, `.studio/**`, an agent instructions or skills folder, or `.git` changed, the run fails like a failed playtest: the attempt is discarded and the problem is shown. Each adapter still passes its agent's own limits as tightly as that agent allows, so most refusals happen while it works.
+
+As built: the check compares the contents of those files (several are git-ignored) and notes whether HEAD moved. `.studio/**` is left out of the check, because the studio writes its own records there while an agent works; the agents' own limits still refuse it.
 
 - *Alternative: trust each agent's own permission settings.* Codex has no per-path deny, and Gemini CLI's rules differ between versions. One check in the studio covers all of them and is easy to test.
 - *Alternative: make the protected files read-only on disk during a run.* That breaks on Windows and on agents that rewrite through temp files. It could come later as an extra layer.
@@ -77,5 +79,4 @@ Settings saved before this change have no `agent` field and are read as `claude`
 
 ## Open Questions
 
-- Cursor's CLI (`cursor-agent`) could be added as a sixth adapter the same way, if the user wants it.
-- Whether Grok Build's headless mode can resume a session by id. If not, each request starts fresh with the conversation summary in the prompt.
+- Grok Build as installed here is `grok-build agent`, Cursor's agent CLI (2026.12.15). Write rules match only with a `**/` prefix, so the studio writes each path rule both bare and under `**/`. A model the account's plan doesn't include ends the run with an error, which the studio shows.

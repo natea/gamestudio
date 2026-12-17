@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { initCheckpoints } from "./checkpoints.ts";
 import { readJson, writeJson } from "./files.ts";
 import { loadManifest, publish } from "./manifest.ts";
@@ -127,17 +127,89 @@ export async function createProject(
   publish(root, loadManifest(root));
   await initCheckpoints(root);
   renameSync(root, join(parent, id));
-  installSkills(join(parent, id), resources);
+  installGuidance(join(parent, id), resources);
   return { root: join(parent, id), info };
 }
 
-/** The agent reads skills from the project folder. They are git-ignored and refreshed, so they never ship with a game. */
-export function installSkills(root: string, resources: Resources) {
-  const target = join(root, ".claude", "skills");
-  rmSync(target, { recursive: true, force: true });
-  cpSync(join(resources.skills, "skills"), target, { recursive: true });
-  for (const file of ["LICENSE", "NOTICE"]) cpSync(join(resources.skills, file), join(root, ".claude", "skills", file));
-  writeFileSync(join(root, ".claude", ".gitignore"), "*\n");
+/** Files only the studio writes, as path patterns. */
+const STUDIO_FILES = [
+  "studio.json",
+  "assets/manifest.json",
+  "assets/versions/**",
+  "public/assets/**",
+  ".studio/**",
+  ".claude/**",
+  ".agents/**",
+  ".cursor/**",
+  ".git/**",
+  "CLAUDE.md",
+  "AGENTS.md",
+  "GEMINI.md",
+];
+
+/** Limits for agents built on Cursor's agent CLI. Path rules are given both bare and under any folder. */
+const CURSOR_PERMISSIONS = {
+  permissions: {
+    allow: ["Shell(bun run build)", "Shell(bun)", "Shell(playtest)", "Shell(ls)"],
+    deny: [...STUDIO_FILES.flatMap((path) => [`Write(${path})`, `Write(**/${path})`]), "Shell(git)"],
+  },
+};
+
+/** Instructions files other agents read. They hold the same text as the project's CLAUDE.md, which stays the one source. */
+export const AGENT_FILES = ["AGENTS.md", "GEMINI.md"];
+
+/**
+ * Give every coding agent the game's instructions and the pinned skills, where it looks for them. Everything written here is
+ * generated, git-ignored and refreshed before each request, so it never ships with a game and an agent can't keep a change to it.
+ */
+export function installGuidance(root: string, resources: Resources) {
+  for (const folder of [".claude", ".agents"]) {
+    const target = join(root, folder, "skills");
+    rmSync(target, { recursive: true, force: true });
+    cpSync(join(resources.skills, "skills"), target, { recursive: true });
+    for (const file of ["LICENSE", "NOTICE"]) cpSync(join(resources.skills, file), join(target, file));
+    writeFileSync(join(root, folder, ".gitignore"), "*\n");
+  }
+  // Grok Build's agent reads its limits from here. Print mode refuses every command not allowed.
+  mkdirSync(join(root, ".cursor"), { recursive: true });
+  writeFileSync(join(root, ".cursor", "cli.json"), `${JSON.stringify(CURSOR_PERMISSIONS, null, 2)}\n`);
+  writeFileSync(join(root, ".cursor", ".gitignore"), "*\n");
+  const exclude = join(root, ".git", "info", "exclude");
+  if (existsSync(join(root, ".git"))) {
+    mkdirSync(dirname(exclude), { recursive: true });
+    const now = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
+    const missing = AGENT_FILES.filter((file) => !now.split("\n").includes(`/${file}`));
+    if (missing.length)
+      writeFileSync(exclude, `${now}${now && !now.endsWith("\n") ? "\n" : ""}${missing.map((file) => `/${file}\n`).join("")}`);
+  }
+  const source = join(root, "CLAUDE.md");
+  if (!existsSync(source)) return;
+  const text = `${routerLine(readFileSync(source, "utf8")).trimEnd()}\n\n${skillList(resources)}`;
+  for (const file of AGENT_FILES) writeFileSync(join(root, file), text);
+}
+
+/** Projects made before agents could be chosen say "Load the router skill", which only Claude Code can do. */
+const routerLine = (text: string) =>
+  text.replace(
+    "- Load the `router` skill first and follow the skill it points to.",
+    "- Start with the `router` skill (`.agents/skills/router/SKILL.md`) and follow the skill it points to.",
+  );
+
+/** Every pinned skill with its folder, so an agent without skills support can read the one it needs. */
+function skillList(resources: Resources): string {
+  const folder = join(resources.skills, "skills");
+  const lines = readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(folder, entry.name, "SKILL.md")))
+    .map((entry) => {
+      const head = readFileSync(join(folder, entry.name, "SKILL.md"), "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+      const described = head.match(/^description:\s*(?:[>|][-+]?\s*\n)?([\s\S]*?)(?=\n\w[\w-]*:|$)/m)?.[1] ?? "";
+      const summary = described
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/^["']|["']$/g, "");
+      return `- \`${entry.name}\`: ${summary}`;
+    });
+  return `## Skills\n\nGuides for game development are in \`.agents/skills/\` (the same as \`.claude/skills/\`). Read a skill's \`SKILL.md\` when its subject comes up. If your tool loads skills itself, use it the same way.\n\n${lines.join("\n")}\n`;
 }
 
 /** Sections of the game instructions that Game Studio owns. Games made before a section existed get it when they open. */

@@ -154,6 +154,14 @@ export async function publishToItch(folder: string, target: string, version: str
     }
   })();
   const [out, err, code] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);
+  if (code !== 0 && /BUTLER_API_KEY|No credentials/i.test(`${err}\n${out}`))
+    throw new StudioError(
+      "butler, itch.io's upload tool, isn't signed in, so nothing was published. Run butler login in a terminal and sign in to itch.io in the browser it opens, then upload again.",
+    );
+  if (code !== 0 && /invalid game/i.test(`${err}\n${out}`))
+    throw new StudioError(
+      `itch.io has no game page at ${target} yet, so nothing was published. Create it at https://itch.io/game/new with the address ${target.split("/")[1]} and the kind of project set to HTML, save it as a draft, then upload again.`,
+    );
   if (code !== 0)
     throw new StudioError(`itch.io did not accept the upload, so nothing was published.\n${(err || out).trim().slice(-1500)}`);
   const [user, game] = target.split("/");

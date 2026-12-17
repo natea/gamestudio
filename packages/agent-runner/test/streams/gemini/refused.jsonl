@@ -1,0 +1,5 @@
+{"type":"init","timestamp":"2026-12-17T13:11:00.000Z","session_id":"6f1c2d3e-0000-4000-8000-00000000a001","model":"auto"}
+{"type":"tool_use","timestamp":"2026-12-17T13:11:01.000Z","tool_name":"run_shell_command","tool_id":"run_shell_command-1","parameters":{"command":"git log","description":"Show the history"}}
+{"type":"tool_result","timestamp":"2026-12-17T13:11:01.010Z","tool_id":"run_shell_command-1","status":"error","output":"","error":{"type":"policy_violation","message":"Tool execution denied by policy."}}
+{"type":"message","timestamp":"2026-12-17T13:11:02.000Z","role":"assistant","content":"I could not run git log: the command was denied.","delta":true}
+{"type":"result","timestamp":"2026-12-17T13:11:02.100Z","status":"success","stats":{"total_tokens":0,"input_tokens":0,"output_tokens":0,"duration_ms":2100,"tool_calls":1}}

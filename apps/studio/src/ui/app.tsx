@@ -96,6 +96,9 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
       <main class="home">Opening…</main>
     );
   const waiting = state.assets.filter((asset) => !asset.current && !asset.job).length;
+  // Assets being made turn the count red, so it stands out while they arrive.
+  const making = state.assets.filter((asset) => ["queued", "running"].includes(asset.job?.state ?? "")).length;
+  const count = waiting || making;
   return (
     <div class="project">
       <Chat state={state} refresh={refresh} />
@@ -104,7 +107,11 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
           {TABS.map((name) => (
             <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
               {name}
-              {name === "Assets" && waiting > 0 && <small>{waiting}</small>}
+              {name === "Assets" && count > 0 && (
+                <small class={making ? "making" : undefined} title={making ? `${making} being made` : undefined}>
+                  {count}
+                </small>
+              )}
             </button>
           ))}
         </div>

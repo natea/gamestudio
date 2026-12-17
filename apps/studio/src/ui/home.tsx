@@ -1,11 +1,10 @@
 import { useState } from "preact/hooks";
 import { post, type StudioState } from "./api.ts";
 import { Problem, useAction, when } from "./bits.tsx";
-import { HostForm } from "./setup.tsx";
+import { AgentChoice, HostForm } from "./setup.tsx";
 
 export function Home({ state, refresh, open }: { state: StudioState; refresh: () => void; open: (id: string) => void }) {
   const { busy, error, run } = useAction();
-  const recheck = useAction();
   const [description, setDescription] = useState("");
   const [engine, setEngine] = useState("");
   const [intent, setIntent] = useState("commercial");
@@ -23,21 +22,17 @@ export function Home({ state, refresh, open }: { state: StudioState; refresh: ()
     <main class="home">
       {agent && !ready && (
         <section class="setup" data-test="needs-setup">
-          <h2>One thing to install first</h2>
-          {!agent.ready && <p>{agent.reason}</p>}
+          <h2>{agent.ready ? "One thing to install first" : "Choose a coding agent"}</h2>
+          {!agent.ready && (
+            <>
+              <p>
+                A coding agent on your computer builds the games, with your own account. Install and sign in to one of these, then choose
+                it.
+              </p>
+              <AgentChoice state={state} refresh={refresh} />
+            </>
+          )}
           {!state.browser && <p>Chrome, Edge or Chromium is needed to play and test games. Install one of them.</p>}
-          <button
-            type="button"
-            disabled={recheck.busy}
-            onClick={() =>
-              recheck.run(async () => {
-                await post("agent");
-                refresh();
-              })
-            }
-          >
-            {recheck.busy ? "Checking…" : "Check again"}
-          </button>
         </section>
       )}
       <form class="new" onSubmit={create}>

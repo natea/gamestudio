@@ -13,7 +13,7 @@ Game Studio only builds games with Claude Code. People who already pay for anoth
 - Changing the agent in the middle of a game starts a new conversation for that game. Every earlier version stays in History.
 - The "no agent found" message names every supported agent, not just Claude Code.
 - Existing installs keep Claude Code. A new install picks the first agent that is ready, in the order listed.
-- Grok Build is xAI's own agent. It was never Cursor. Cursor's CLI (`cursor-agent`) is not in this change; see the open question in design.md.
+- Grok Build runs as `grok-build agent`, which is Cursor's agent CLI. Its limits live in the project's `.cursor/cli.json`.
 
 ## Capabilities
 

@@ -48,6 +48,23 @@ const STATE: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
+/** Text with its web addresses made into links that open in a new tab. A closing full stop stays text. */
+function Linked({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(https?:\/\/[^\s]*[^\s.,;:!?)])/).map((part, index) =>
+        index % 2 ? (
+          <a key={part} href={part} target="_blank" rel="noopener noreferrer">
+            {part}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 function Media({ path, type, format, label }: { path: string; type: string; format: string; label: string }) {
   const [url, setUrl] = useState("");
   const [problem, setProblem] = useState("");
@@ -302,7 +319,9 @@ function AssetRow(props: {
           <p>To sell a game with this, confirm that each of these is true:</p>
           {unique.map((condition) => (
             <p key={condition.id} class="row">
-              <span>{condition.text}</span>
+              <span>
+                <Linked text={condition.text} />
+              </span>
               <button type="button" disabled={busy} onClick={() => act("confirm", { model: condition.model, condition: condition.id })}>
                 This is true
               </button>

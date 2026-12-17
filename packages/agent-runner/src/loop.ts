@@ -1,9 +1,11 @@
 import {
+  changedRecords,
   discardAttempt,
+  guardRecords,
   importPlan,
   keepOutsideEdits,
-  protectRecords,
   type RedoRequest,
+  restoreHead,
   StudioError,
   saveCheckpoint,
   takeRedoRequests,
@@ -53,6 +55,7 @@ export async function runRequest(options: RequestOptions): Promise<RequestResult
   const status = await runner.detect();
   if (!status.ready) throw new StudioError(status.reason);
   await keepOutsideEdits(root);
+  let guard = await guardRecords(root);
   const time = AbortSignal.timeout(limits.minutes * 60000);
   const signal = AbortSignal.any([options.signal, time]);
   let { session } = options;
@@ -73,11 +76,17 @@ export async function runRequest(options: RequestOptions): Promise<RequestResult
         break;
       }
       summary = result.summary || summary;
-      await protectRecords(root);
+      // Checked here for every agent, whatever its own limits could express.
+      const touched = await changedRecords(root, guard);
+      if (touched.length) {
+        problems = [protectedProblem(touched)];
+        break;
+      }
       onEvent({ kind: "stage", text: "Testing" });
       const asked = takeRedoRequests(root);
       redo.push(...asked.requests);
       problems = [...importPlan(root), ...asked.problems];
+      guard = await guardRecords(root, guard.head);
       if (!problems.length) {
         const built = await checks.build(root, signal);
         signal.throwIfAborted();
@@ -93,9 +102,16 @@ export async function runRequest(options: RequestOptions): Promise<RequestResult
   } catch (error) {
     if (!signal.aborted) problems = [error instanceof Error ? error.message : String(error)];
   }
+  await restoreHead(root, guard.head);
   await discardAttempt(root);
   if (options.signal.aborted) return { outcome: "stopped", summary: "", problems: [], session };
   if (time.aborted)
     return { outcome: "timeout", summary: "", problems: [`It was not finished within ${limits.minutes} minutes.`, ...problems], session };
   return { outcome: "failed", summary, problems, session };
+}
+
+function protectedProblem(files: string[]): string {
+  const named = files.map((file) => (file === ".git" ? "the checkpoint history (.git)" : file));
+  const list = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0];
+  return `The coding agent changed ${list}, which only Game Studio may change, so the change was undone.`;
 }

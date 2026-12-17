@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { buildGame, ClaudeRunner } from "@studio/agent-runner";
+import { buildGame, makeRunner } from "@studio/agent-runner";
 import type { Resources } from "@studio/core";
 import { playtestCommand } from "@studio/playtest";
 import { Home } from "./home.ts";
@@ -33,7 +33,8 @@ export async function start(version: string, command: string[], resources: (home
 
   const home = new Home();
   const { ui, ...files } = await resources(home);
-  const studio = new Studio({ home, resources: files, runner: new ClaudeRunner({ tools: home.tools(command) }) });
+  const tools = home.tools(command);
+  const studio = new Studio({ home, resources: files, runner: (id) => makeRunner(id, { tools }) });
   await studio.start();
   const server = serveStudio(studio, ui, { port: Number(values.port ?? 0) });
   console.log(`Game Studio is running. Open this link, and keep it to yourself:\n\n  ${server.url}\n\nPress Ctrl+C to stop.`);

@@ -4,10 +4,11 @@ A {{DIMENSION}} web game with {{ENGINE}}, TypeScript and Vite. You are changing 
 
 ## Working here
 
-- Load the `router` skill first and follow the skill it points to.
+- Start with the `router` skill (`.claude/skills/router/SKILL.md`, the same as `.agents/skills/router/SKILL.md`) and follow the skill it points to.
 - Stay inside this folder. Use `bun`, not npm. Dependencies are already installed; do not add any unless the request needs one.
 - `bun run build` type-checks and builds. `playtest` builds, opens the game in Chrome, presses keys and reports errors. Run it before you finish and fix what it finds.
 - Do not use git and do not publish. Game Studio saves checkpoints and handles releases.
+- Never edit `studio.json`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/`, `.agents/`, `.cursor/` or `.studio/`. Game Studio writes them, and a change that touches them is undone.
 - The preview isolates the page. Load pictures through `src/assets.ts`, or set `crossOrigin = "anonymous"` on your own, or WebGL refuses them.
 - Browser storage can be blocked, as it is in the studio's preview. Wrap every use of `localStorage` in `try`/`catch` and carry on without it.
 - Keep the engine, saved player data and everything the request does not mention.
@@ -36,7 +37,8 @@ The user can attach files to a request: screenshots, reference pictures, sounds 
 ## Asking for a new version of an asset
 
 When the user wants an asset that already exists to look or sound different, don't change the code to hide the problem. Ask Game Studio for a new version by writing `assets/redo.json`:
-  `[{ "id": "fox", "note": "A deeper orange coat, with the markings still clear", "references": [".studio/attachments/<file>"] }]`
+`[{ "id": "fox", "note": "A deeper orange coat, with the markings still clear", "references": [".studio/attachments/<file>"] }]`
+
 - `id` is an asset that already exists. `note` says what to change, in a sentence the picture or sound maker can act on.
 - Add `"description"` with the full new description when the asset itself should change for good, not just this version.
 - `references` is optional: pictures the user attached that show what they want. Use only files listed with the request.

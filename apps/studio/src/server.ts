@@ -65,7 +65,11 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   const text = (name: string) => String(body[name] ?? "").trim();
 
   if (parts[0] === "state" && get) return done(studio.state());
-  if (parts[0] === "agent" && !get) return done(await studio.checkAgent());
+  if (parts[0] === "agent" && !get) {
+    if (body.agent !== undefined) return done(await studio.setAgent(body.agent));
+    await studio.checkAgents();
+    return done(studio.state().agent);
+  }
   if (parts[0] === "host" && !get) {
     if (parts[1] === "remove") await studio.removeHost();
     else if (parts[1] === "check") await studio.checkHost();

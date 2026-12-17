@@ -1,10 +1,13 @@
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { type AgentId, isAgentId } from "@studio/agent-runner";
 import { readJson, writeJson } from "@studio/core";
 
 export interface Settings {
   projects: string;
+  /** The coding agent that builds the games. Missing only on a new install, until the studio picks the first one that is ready. */
+  agent?: AgentId;
   host?: { address: string; networkIsPrivate: boolean };
   /** The user chose to start without a render host. */
   hostSkipped?: boolean;
@@ -42,8 +45,11 @@ export class Home {
   }
 
   load(): Settings {
-    const saved = existsSync(this.path) ? (readJson(this.path) as Partial<Settings>) : {};
-    return { projects: join(homedir(), "Games"), repairs: 3, minutes: 45, ...saved };
+    if (!existsSync(this.path)) return { projects: join(homedir(), "Games"), repairs: 3, minutes: 45 };
+    const saved = readJson(this.path) as Partial<Settings>;
+    // Settings saved before agents could be chosen belong to Claude Code.
+    const agent = isAgentId(saved.agent) ? saved.agent : "claude";
+    return { projects: join(homedir(), "Games"), repairs: 3, minutes: 45, ...saved, agent };
   }
 
   save(settings: Settings) {

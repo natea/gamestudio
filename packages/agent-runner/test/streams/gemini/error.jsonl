@@ -1,0 +1,3 @@
+{"type":"init","timestamp":"2026-12-17T13:03:07.909Z","session_id":"05ea1d76-13db-43bf-b1df-ddb672bb2841","model":"auto"}
+{"type":"message","timestamp":"2026-12-17T13:03:07.911Z","role":"user","content":"Read note.txt\n"}
+{"type":"result","timestamp":"2026-12-17T13:03:09.000Z","status":"error","error":{"type":"FatalAuthenticationError","message":"When using Gemini API, you must specify the GEMINI_API_KEY environment variable."},"stats":{"total_tokens":0,"input_tokens":0,"output_tokens":0,"duration_ms":1100,"tool_calls":0}}

@@ -1,0 +1,11 @@
+{"type":"init","timestamp":"2026-12-17T13:10:00.000Z","session_id":"6f1c2d3e-0000-4000-8000-00000000a001","model":"auto"}
+{"type":"message","timestamp":"2026-12-17T13:10:00.010Z","role":"user","content":"Read note.txt, change its text to 'hello fox', then run ls."}
+{"type":"tool_use","timestamp":"2026-12-17T13:10:02.000Z","tool_name":"read_file","tool_id":"read_file-1","parameters":{"file_path":"note.txt"}}
+{"type":"tool_result","timestamp":"2026-12-17T13:10:02.050Z","tool_id":"read_file-1","status":"success","output":""}
+{"type":"tool_use","timestamp":"2026-12-17T13:10:03.000Z","tool_name":"replace","tool_id":"replace-2","parameters":{"file_path":"/game/note.txt","old_string":"hello","new_string":"hello fox"}}
+{"type":"tool_result","timestamp":"2026-12-17T13:10:03.050Z","tool_id":"replace-2","status":"success","output":"Successfully modified file: /game/note.txt (1 replacements)."}
+{"type":"tool_use","timestamp":"2026-12-17T13:10:04.000Z","tool_name":"run_shell_command","tool_id":"run_shell_command-3","parameters":{"command":"ls","description":"List the files"}}
+{"type":"tool_result","timestamp":"2026-12-17T13:10:04.050Z","tool_id":"run_shell_command-3","status":"success","output":"note.txt\nstudio.json"}
+{"type":"message","timestamp":"2026-12-17T13:10:05.000Z","role":"assistant","content":"I changed note.txt to ","delta":true}
+{"type":"message","timestamp":"2026-12-17T13:10:05.100Z","role":"assistant","content":"\"hello fox\" and listed the files.","delta":true}
+{"type":"result","timestamp":"2026-12-17T13:10:05.200Z","status":"success","stats":{"total_tokens":0,"input_tokens":0,"output_tokens":0,"duration_ms":5200,"tool_calls":3}}

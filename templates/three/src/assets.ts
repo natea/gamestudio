@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { showLoading } from "./loading";
 import { loadSound } from "./sound";
 
 export type Used =
@@ -16,16 +17,22 @@ const textures = new Map<string, THREE.Texture>();
 export async function loadAssets(used: Record<string, Used>) {
   const response = await fetch("./assets/index.json");
   const index: Index = response.ok ? await response.json() : {};
+  const loading = showLoading(Object.keys(used).length);
   await Promise.all(
-    Object.entries(used).map(async ([id, asset]) => {
-      const file = index[id]?.file;
-      const url = file ? `./assets/${file}` : null;
-      if (asset.type === "model") models.set(id, (url && (await loadModel(url, asset.size))) || box(id, asset));
-      else if (asset.type === "texture" || asset.type === "image" || asset.type === "sprite")
-        textures.set(id, prepare((url && (await loadTexture(url))) || plain(asset.color ?? colorOf(id)), asset.repeat));
-      else if (url) await loadSound(id, url);
-    }),
+    Object.entries(used).map(async ([id, asset]) =>
+      loading.track(
+        (async () => {
+          const file = index[id]?.file;
+          const url = file ? `./assets/${file}` : null;
+          if (asset.type === "model") models.set(id, (url && (await loadModel(url, asset.size))) || box(id, asset));
+          else if (asset.type === "texture" || asset.type === "image" || asset.type === "sprite")
+            textures.set(id, prepare((url && (await loadTexture(url))) || plain(asset.color ?? colorOf(id)), asset.repeat));
+          else if (url) await loadSound(id, url);
+        })(),
+      ),
+    ),
   );
+  loading.done();
 }
 
 /** A new copy of a model. It stands on y = 0, centred, facing +z. */

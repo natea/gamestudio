@@ -1,5 +1,15 @@
 import { basename, join } from "node:path";
-import { type AgentRunner, type AgentStatus, buildGame, type Checks } from "@studio/agent-runner";
+import {
+  AGENTS,
+  type AgentId,
+  type AgentRunner,
+  type AgentStatus,
+  agentInfo,
+  buildGame,
+  type Checks,
+  isAgentId,
+  olderThan,
+} from "@studio/agent-runner";
 import * as core from "@studio/core";
 import { findChrome, playtest } from "@studio/playtest";
 import { checkAddress, WanGPProvider } from "@studio/render-wangp";
@@ -9,7 +19,8 @@ import { OpenProject } from "./project.ts";
 export interface StudioOptions {
   home: Home;
   resources: core.Resources;
-  runner: AgentRunner;
+  /** The runner for each supported agent. */
+  runner: (id: AgentId) => AgentRunner;
   secrets?: SecretStore;
   checks?: Checks;
   /** Tests can supply a host. */
@@ -31,7 +42,8 @@ export class Studio {
   settings: Settings;
   private open = new Map<string, OpenProject>();
   private provider: core.RenderProvider | null = null;
-  private agent: AgentStatus | null = null;
+  private runners = new Map<AgentId, AgentRunner>();
+  private agents = new Map<AgentId, AgentStatus>();
   private health: (core.HostHealth & { checked: string }) | null = null;
   private secrets: SecretStore;
   /** Set when the system has no keychain: the password is then kept only until the studio closes. */
@@ -46,7 +58,13 @@ export class Studio {
 
   async start() {
     await this.connect();
-    void this.checkAgent();
+    if (this.settings.agent) void this.checkAgents();
+    else {
+      // A new install: the first agent in the list that is ready, or Claude Code when none is.
+      await this.checkAgents();
+      this.settings.agent = AGENTS.find((agent) => this.agents.get(agent.id)?.ready)?.id ?? "claude";
+      this.options.home.save(this.settings);
+    }
     let busy = false;
     this.timer = setInterval(async () => {
       if (busy) return;
@@ -64,9 +82,48 @@ export class Studio {
     for (const project of this.open.values()) project.close();
   }
 
+  get agentId(): AgentId {
+    return this.settings.agent ?? "claude";
+  }
+
+  /** Made again when the choice changes, so the next request goes to the chosen agent. */
+  runner(id = this.agentId): AgentRunner {
+    let runner = this.runners.get(id);
+    if (!runner) {
+      runner = this.options.runner(id);
+      this.runners.set(id, runner);
+    }
+    return runner;
+  }
+
+  /** Every agent at once, each with a time limit, so one that hangs can't hold up the rest. */
+  async checkAgents() {
+    await Promise.all(
+      AGENTS.map(async ({ id, name }) => {
+        const late: AgentStatus = { id, name, ready: false, reason: `${name} did not answer within 20 seconds. Check it in a terminal.` };
+        const status = await Promise.race([
+          this.runner(id)
+            .detect()
+            .catch((): AgentStatus => late),
+          Bun.sleep(25000).then(() => late),
+        ]);
+        this.agents.set(id, status);
+      }),
+    );
+  }
+
+  /** The chosen agent, checked again. */
   async checkAgent() {
-    this.agent = await this.options.runner.detect();
-    return this.agent;
+    const status = await this.runner().detect();
+    this.agents.set(status.id ?? this.agentId, status);
+    return status;
+  }
+
+  async setAgent(id: unknown) {
+    if (!isAgentId(id)) throw new core.StudioError("Choose one of the coding agents in the list.");
+    this.settings.agent = id;
+    this.options.home.save(this.settings);
+    return this.checkAgent();
   }
 
   private make(password?: string) {
@@ -154,10 +211,11 @@ export class Studio {
     if (found) return found;
     const listed = core.listProjects(this.settings.projects).find((one) => basename(one.root) === id);
     if (!listed) throw new core.StudioError("There is no project with that name.");
-    core.installSkills(listed.root, this.options.resources);
     core.refreshInstructions(listed.root, this.options.resources);
+    core.installGuidance(listed.root, this.options.resources);
     const project = new OpenProject(listed.root, {
-      runner: this.options.runner,
+      agent: () => ({ id: this.agentId, name: agentInfo(this.agentId).name, runner: this.runner() }),
+      guidance: () => core.installGuidance(listed.root, this.options.resources),
       checks: this.options.checks ?? realChecks,
       provider: () => this.provider,
       limits: () => ({ repairs: this.settings.repairs, minutes: this.settings.minutes }),
@@ -172,8 +230,13 @@ export class Studio {
 
   state() {
     const { host, hostSkipped, repairs, minutes, askBeforeMaking, projects, itch } = this.settings;
+    const agent = this.agents.get(this.agentId) ?? null;
     return {
-      agent: this.agent,
+      agent,
+      agents: AGENTS.map(({ id, name, install, signIn, tested }) => {
+        const status = this.agents.get(id) ?? null;
+        return { id, name, install, signIn, chosen: id === this.agentId, status, old: olderThan(status?.version, tested) };
+      }),
       browser: findChrome() !== null,
       host: host ? { ...host, health: this.health, note: this.note } : null,
       hostSkipped: hostSkipped === true,
