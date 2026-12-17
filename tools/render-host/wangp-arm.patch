@@ -1,0 +1,181 @@
+diff --git a/mmgp/allocator/__init__.py b/mmgp/allocator/__init__.py
+index 30e69682..34241593 100644
+--- a/mmgp/allocator/__init__.py
++++ b/mmgp/allocator/__init__.py
+@@ -30,7 +30,7 @@ _CHECK_ERRORS = {
+ _lib = None
+ active = None  # "vmm" or "expandable" once installed
+ _PRESSURE_CALLBACK = ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_size_t, ctypes.c_int)
+-_OOM_ERROR_LIBRARIES = {("win32", "amd64"): "oom_error_win_amd64.dll", ("linux", "x86_64"): "oom_error_linux_x86_64.so"}
++_OOM_ERROR_LIBRARIES = {("win32", "amd64"): "oom_error_win_amd64.dll", ("linux", "x86_64"): "oom_error_linux_x86_64.so", ("linux", "aarch64"): "oom_error_linux_aarch64.so"}
+ # PyTorch versions whose c10::Error (members, virtual functions, constructors) was checked identical to the headers the companion was built
+ # with (2.10): 2.6 to 2.14 and the development branch 2.15 of 2026-10. Before using another one, compare its c10/util/Exception.h.
+ OOM_ERROR_TORCH_VERSIONS = ((2, 6), (2, 15))
+diff --git a/mmgp/allocator/vmm_alloc.cpp b/mmgp/allocator/vmm_alloc.cpp
+index 98cd7d7e..4e63150e 100644
+--- a/mmgp/allocator/vmm_alloc.cpp
++++ b/mmgp/allocator/vmm_alloc.cpp
+@@ -646,6 +646,19 @@ size_t process_free(const Device& d) {  // VRAM this process may still take: its
+         return info.Budget > info.CurrentUsage ? static_cast<size_t>(info.Budget - info.CurrentUsage) : 0;
+ #endif
+     cu.MemGetInfo(&free_bytes, &total);
++#if defined(__linux__) && defined(__aarch64__)
++    // gamestudio ARM patch: on a DGX Spark the GPU shares the system's RAM, and the driver counts the file cache as used although the system gives
++    // it back on demand. Count it as free, less 24 GiB that stay with the system (serve.sh stops WanGP when less than 20 GB is available).
++    if (FILE* file = fopen("/proc/meminfo", "r")) {
++        char line[128];
++        unsigned long long kb = 0;
++        while (fgets(line, sizeof(line), file))
++            if (sscanf(line, "MemAvailable: %llu kB", &kb) == 1) break;
++        fclose(file);
++        const unsigned long long kept = 24ull << 20;
++        if (kb) free_bytes = kb > kept ? static_cast<size_t>((kb - kept) << 10) : 0;
++    }
++#endif
+     return free_bytes;
+ }
+ 
+diff --git a/mmgp/expert_compute.py b/mmgp/expert_compute.py
+index a87f5b16..91127e32 100644
+--- a/mmgp/expert_compute.py
++++ b/mmgp/expert_compute.py
+@@ -21,6 +21,8 @@ _side_streams = {}
+ NEAR_COMPLETE = 4  # prompt passes over a bank with at most this many experts out of VRAM keep the device grouping (those experts stream whole); more: the host path, which streams the routed ones only
+ DEVICE_GROUPS = "device_groups" not in os.environ.get("WGP_INKLING2_DISABLE", "").split(",")  # prompt passes over a bank whose experts all have a GPU copy: groups built on the device (no host synchronization; the same bits); disabled, on the host
+ DOORBELL = "host" not in os.environ.get("WGP_FN_DISABLE", "").split(",")  # the doorbell jobs of queue_forward, proven: the switch goes with the others at the end
++import platform
++NO_CPU_KERNELS = platform.machine().lower() not in ("amd64", "x86_64")  # gamestudio ARM patch: the CPU expert library is x86-64 only, experts run on the GPU
+ HIP = torch.version.hip is not None  # ROCm: host functions through the HIP runtime, no doorbell (shared.kernels.host_doorbell is NVIDIA-only)
+ EXACT_PAIRS = "exact_pairs" not in os.environ.get("WGP_FN_DISABLE", "").split(",")  # the CPU's pairs with the GPU's arithmetic, read in their slots (ExpertFormat.exact_pairs), until proven
+ COUNT_ON_GPU = "gpu_counts" not in os.environ.get("WGP_FN_DISABLE", "").split(",")  # doorbell-free passes count their routing on the device (else not at all)
+@@ -362,7 +364,7 @@ class RoutedExperts(ExpertBank):
+         return bool(self._resident_pass(device) and self.format.fused_pass(self, device, tokens, topk))
+ 
+     def _resident_pass(self, device):
+-        return ((DOORBELL and self.use_triton and self.format.doorbell(device) is not None or HIP and self.use_triton) and self.doorbell_free and self._residency is not None
++        return ((DOORBELL and self.use_triton and self.format.doorbell(device) is not None or (HIP or NO_CPU_KERNELS) and self.use_triton) and self.doorbell_free and self._residency is not None
+                 and self._residency().complete())
+ 
+     def queue_forward(self, x, topk_ids, topk_weights, packed=None, meanwhile=None, fused=None):
+@@ -396,6 +398,14 @@ class RoutedExperts(ExpertBank):
+             return output.to(dtype=x.dtype).reshape(shape)
+         if fused is not None:
+             raise RuntimeError("queue_forward: fused work asked of a pass that fused_pass() does not accept")
++        if NO_CPU_KERNELS:
++            # gamestudio ARM patch: no CPU job to ask for; the experts out of VRAM are uploaded for this pass
++            if torch.cuda.is_current_stream_capturing():
++                raise RuntimeError("A CUDA graph needs every expert in VRAM on this CPU (no CPU expert kernels)")
++            if meanwhile is not None:
++                meanwhile()
++            output = self._streamed_gpu_forward(x, topk_ids.contiguous(), topk_weights.contiguous())
++            return output.to(dtype=x.dtype).reshape(shape)
+         if doorbell is not None:
+             # the CPU works beside the GPU's experts of this layer: asked for first, its result joined after them
+             kernels, function = doorbell
+diff --git a/mmgp/expert_stream.py b/mmgp/expert_stream.py
+index e90db95d..d89b75b1 100644
+--- a/mmgp/expert_stream.py
++++ b/mmgp/expert_stream.py
+@@ -4,6 +4,7 @@
+ the GPU computes (the next layer's experts arrive during the current layer's attention). One thread staging and one issuing the transfers: helper threads do the CPU copies from the pageable checkpoint into two pinned staging buffers (Residency keeps them)
+ while the other buffer's transfer runs, whose call holds its thread for most of the transfer. Each batch of experts takes one region of a VRAM ring, reused once the kernels that read it have run. Batches of a model of the pinned pool stay in it (Residency):
+ the next passes send them from there, without the CPU copies, whole since their experts lie one after the other."""
++import platform
+ import collections
+ import os
+ import threading
+@@ -168,6 +169,8 @@ class ExpertStream:
+         self.device, self.region_bytes, self.regions = device, REGION_BYTES, regions
+         self.staging = staging
+         self.kept = kept  # (bank, experts) -> [(experts, locked copy)] sent whole, the experts left
++        if platform.machine().lower() not in ("amd64", "x86_64"):
++            share = 0.0  # gamestudio ARM patch: no CPU expert kernels, so every expert is streamed to the GPU
+         self.share, self.on_cpu = share, None  # a pass of few tokens: of the experts it would stream, the share the CPU takes; those of the last bank taken
+         self.ring = None  # allocated by the first batches
+         self.base = 0
+diff --git a/mmgp/offload.py b/mmgp/offload.py
+index e75a8789..b30c4d39 100644
+--- a/mmgp/offload.py
++++ b/mmgp/offload.py
+@@ -7279,6 +7279,11 @@ class offload:
+         if self.parked:
+             self.unpark(model_id)
+         ready = (self.auto_preload is None or self.auto_preload.settled(model_id)) and (self.cpu_blocks.get(model_id) is None or _cuda_graphs().cpu_jobs_supported())
++        if ready and model_id in self.expert_residency:
++            # gamestudio ARM patch: without CPU expert kernels, a graph can only hold a placement with every expert in VRAM; eager passes until then
++            from . import expert_compute
++            if expert_compute.NO_CPU_KERNELS and not self.expert_residency[model_id].complete():
++                return False
+         return ready
+ 
+     def _graph_lora_inputs(self, model, module):
+diff --git a/shared/deepy/cli.py b/shared/deepy/cli.py
+index 8c25d39d..47bc9ead 100644
+--- a/shared/deepy/cli.py
++++ b/shared/deepy/cli.py
+@@ -831,7 +831,7 @@ class DeepyCliSession(GenerationRuntime):
+             try:
+                 preload_result = preload_runtime(self._state, override_profile=3.5)
+             except Exception as exc:
+-                self._print(f"[ERROR] Deepy preload failed: {exc}")
++                self._print(f"[ERROR] Deepy preload failed: {exc}"); import traceback; traceback.print_exc()
+                 return 1
+             warmed_vllm = bool((preload_result or {}).get("warmed_vllm", False)) if isinstance(preload_result, dict) else False
+             self._print("[Deepy] Prompt enhancer and vLLM are ready." if warmed_vllm else "[Deepy] Prompt enhancer is ready.")
+diff --git a/shared/kernels/cpu_linear/__init__.py b/shared/kernels/cpu_linear/__init__.py
+index 67f4e07b..a287a7f8 100644
+--- a/shared/kernels/cpu_linear/__init__.py
++++ b/shared/kernels/cpu_linear/__init__.py
+@@ -73,6 +73,30 @@ def library():
+     return _library
+ 
+ 
++_rows_library = None
++
++
++def rows_library():
++    """library(), or on Linux ARM our local build of the table reader alone (rows.inc)."""
++    global _rows_library
++    if _rows_library is None:
++        _rows_library = library()
++        path = Path(__file__).with_name("rows_linux_aarch64.so")
++        if _rows_library is None and platform.machine().lower() == "aarch64" and path.is_file():
++            lib = ctypes.CDLL(str(path))
++            lib.row_table_open.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_void_p]
++            lib.row_table_open.restype = ctypes.c_void_p
++            lib.row_table_close.argtypes, lib.row_table_close.restype = [ctypes.c_void_p], None
++            lib.row_table_stats.argtypes, lib.row_table_stats.restype = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64)], None
++            lib.row_table_read.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int64, ctypes.c_void_p]
++            lib.row_table_read.restype = ctypes.c_int
++            lib.ngram_rows_forward.argtypes, lib.ngram_rows_forward.restype = [ctypes.c_void_p], ctypes.c_int
++            lib.ngram_rows_host_job.argtypes, lib.ngram_rows_host_job.restype = [ctypes.c_void_p], None
++            lib.ngram_rows_prefetch.argtypes, lib.ngram_rows_prefetch.restype = [ctypes.c_void_p], None
++            _rows_library = lib
++    return _rows_library
++
++
+ def moe_stats():
+     """What the host jobs of routed calls in GGUF storage have done so far."""
+     out = (ctypes.c_uint64 * 3)()
+@@ -92,7 +116,7 @@ class MoeShare(ctypes.Structure):
+ 
+ def moe_share_supported():
+     """Whether the host jobs can give the GPU a share (the CUDA driver found)."""
+-    return bool(library().gguf_moe_share_supported())
++    return library() is not None and bool(library().gguf_moe_share_supported())
+ 
+ 
+ REMOTE_COPIES = os.name == "nt" and "share_thread" not in os.environ.get("WGP_FN_DISABLE", "").split(",")  # the copies of the share asked of a helper process (Windows: a copy call of this process waits for its page faults)
+diff --git a/shared/llm_engines/lmgp/layers/ngram_table.py b/shared/llm_engines/lmgp/layers/ngram_table.py
+index 8290594e..1d047bb4 100644
+--- a/shared/llm_engines/lmgp/layers/ngram_table.py
++++ b/shared/llm_engines/lmgp/layers/ngram_table.py
+@@ -29,7 +29,7 @@ class NgramJob(ctypes.Structure):
+ class NgramTable:
+     """path: the file; offset, rows, row_bytes: the IQ4_NL table in it; values: floats per row. multipliers, head_offsets, vocab_sizes: the hash."""
+     def __init__(self, path, offset, rows, row_bytes, values, ngram_size, heads_per_ngram, multipliers, head_offsets, vocab_sizes, cache_bytes=ROW_CACHE_BYTES):
+-        self.library = cpu_linear.library()
++        self.library = cpu_linear.rows_library()
+         self.path, self.offset, self.rows, self.row_bytes = path, offset, rows, row_bytes
+         # its cache of rows: base_bytes, grown up to the whole table (wanted_bytes) into the reserved RAM left on a GPU sharing the system's
+         # memory and shrunk back first when reserved RAM runs short (mmgp runtime.reserved_cache, declared with its module: declare())

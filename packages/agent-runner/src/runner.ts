@@ -1,0 +1,34 @@
+export interface AgentStatus {
+  ready: boolean;
+  /** What to do when it is not ready. */
+  reason: string;
+  name: string;
+  version?: string;
+}
+
+export interface AgentEvent {
+  kind: "text" | "action";
+  text: string;
+}
+
+export interface AgentRun {
+  root: string;
+  prompt: string;
+  /** Continue an earlier conversation. */
+  session?: string;
+  signal: AbortSignal;
+  onEvent(event: AgentEvent): void;
+}
+
+export interface AgentResult {
+  ok: boolean;
+  summary: string;
+  session?: string;
+  error?: string;
+}
+
+/** A coding agent installed on this computer. The user's own account pays for it. */
+export interface AgentRunner {
+  detect(): Promise<AgentStatus>;
+  run(options: AgentRun): Promise<AgentResult>;
+}

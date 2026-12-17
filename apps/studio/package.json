@@ -1,0 +1,17 @@
+{
+  "name": "@studio/app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@studio/core": "workspace:*",
+    "@studio/agent-runner": "workspace:*",
+    "@studio/playtest": "workspace:*",
+    "@studio/render-wangp": "workspace:*",
+    "preact": "^11.3.0",
+    "three": "0.187.0"
+  },
+  "version": "0.1.0",
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}

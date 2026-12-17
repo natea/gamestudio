@@ -1,0 +1,25 @@
+<!doctype html><title>hostile</title><script>
+const studio = new URLSearchParams(location.search).get("studio");
+const results = {};
+const attempt = async (name, work) => { try { await work(); results[name] = "reached"; } catch { results[name] = "refused"; } };
+const loads = (tag, url) => new Promise((resolve, reject) => { const element = document.createElement(tag); element.onload = resolve; element.onerror = reject; element.src = url; document.documentElement.append(element); setTimeout(reject, 1500); });
+(async () => {
+  await attempt("fetch studio", () => fetch(studio + "/api/projects", { mode: "no-cors" }));
+  await attempt("post to studio", () => fetch(studio + "/api/settings", { method: "POST", body: "{}", mode: "no-cors" }));
+  await attempt("fetch render host", () => fetch("http://127.0.0.1:7860/", { mode: "no-cors" }));
+  await attempt("websocket", () => new Promise((resolve, reject) => { const socket = new WebSocket(studio.replace("http", "ws")); socket.onopen = resolve; socket.onerror = reject; setTimeout(reject, 1500); }));
+  await attempt("image beacon", () => loads("img", studio + "/image.png"));
+  await attempt("outside script", () => loads("script", studio + "/app.js"));
+  await attempt("read parent page", () => { if (parent === window) throw 0; return parent.document.title; });
+  await attempt("navigate studio", async () => { top.location.href = "about:blank"; });
+  await attempt("open a window", () => { if (!window.open(studio + "/popup")) throw 0; });
+  await attempt("storage", () => localStorage.setItem("a", "b"));
+  await attempt("cookies", () => { document.cookie = "a=b"; if (!document.cookie) throw 0; });
+  // A frame's load event fires even when it is blocked, so the test checks the studio's own log for this one.
+  const frame = document.createElement("iframe");
+  frame.src = studio + "/framed";
+  document.documentElement.append(frame);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  parent.postMessage({ results }, "*");
+})();
+</script>

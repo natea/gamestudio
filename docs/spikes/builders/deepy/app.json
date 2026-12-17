@@ -1,0 +1,18 @@
+{
+  "kind": "web",
+  "entry": "index.html",
+  "description": "A brave fox with a red scarf runs and jumps through a forest, collecting ten glowing berries and squashing slimes to open the exit door.",
+  "version": 1,
+  "controls": {
+    "Arrow keys / A, D": "move",
+    "Space / Up": "jump",
+    "R": "restart",
+    "Touch": "left and right quarters move, right half jumps"
+  },
+  "canvas": "responsive",
+  "audio": false,
+  "pointer_lock": false,
+  "gamepad": false,
+  "name": "Fox Berries",
+  "id": "b5a8e36d4902"
+}

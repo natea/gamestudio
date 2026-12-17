@@ -1,0 +1,9 @@
+schema: spec-driven
+
+context: |
+  Stack: TypeScript on Bun. Python only inside the WanGP plugin.
+  WanGP is source-available under the WanGP Community License 2.0, not open source.
+  Charging third parties for access to WanGP (hosted, API, embedded) needs a separate
+  written license from its author. Do not design paid WanGP access without one.
+  Generated assets inherit the license terms of the model that made them.
+  Games ship as web builds first (Phaser for 2D, three.js for 3D).

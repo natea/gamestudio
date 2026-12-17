@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build main.js --outdir dist --minify"
+  },
+  "dependencies": {
+    "phaser": "^4.3.0",
+    "three": "^0.187.0"
+  }
+}

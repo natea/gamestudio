@@ -1,0 +1,25 @@
+{
+  "name": "gamestudio",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "studio": "bun apps/studio/src/main.ts",
+    "test": "bun test packages apps scripts",
+    "test:bridge": "cd plugins && python3 -m unittest studio_bridge.tests.test_jobs",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "package": "bun scripts/package.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/bun": "^1.4.5",
+    "preact": "^11.3.0",
+    "typescript": "^7.0.2"
+  }
+}

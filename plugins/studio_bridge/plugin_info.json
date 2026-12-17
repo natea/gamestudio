@@ -1,0 +1,8 @@
+{
+  "name": "Studio Bridge",
+  "author": "Game Studio contributors",
+  "version": "0.1.0",
+  "description": "Runs asset jobs for Game Studio through Deepy Prime.",
+  "date": "2026-12-17",
+  "wan2gp_version": ""
+}

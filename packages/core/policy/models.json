@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "reviewed_by": [{ "who": "Claude (agent)", "date": "2026-12-17" }],
+  "models": [
+    {
+      "id": "z-image-turbo",
+      "name": "Z-Image Turbo",
+      "match": ["z_image"],
+      "class": "allowed",
+      "license": "Apache-2.0",
+      "link": "https://github.com/Tongyi-MAI/Z-Image/blob/main/LICENSE",
+      "reviewed": "2026-12-17"
+    },
+    {
+      "id": "twinflow-z-image-turbo",
+      "name": "TwinFlow Z-Image Turbo",
+      "match": ["z_image_twinflow_turbo"],
+      "class": "allowed",
+      "license": "Apache-2.0",
+      "link": "https://huggingface.co/inclusionAI/TwinFlow-Z-Image-Turbo",
+      "reviewed": "2026-12-17",
+      "terms": "A faster finetune of Z-Image Turbo, which is also Apache-2.0. The model card names the license; its code repository holds the full text."
+    },
+    {
+      "id": "qwen-image",
+      "name": "Qwen Image (original)",
+      "match": ["qwen_image_20B", "qwen_image_edit_plus2_20B"],
+      "class": "allowed",
+      "license": "Apache-2.0",
+      "link": "https://github.com/QwenLM/Qwen-Image/blob/main/LICENSE",
+      "reviewed": "2026-12-17"
+    },
+    {
+      "id": "qwen-image-edit-2511-lightning",
+      "name": "Qwen Image Edit 2511 Lightning",
+      "match": ["lora:Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"],
+      "class": "allowed",
+      "license": "Apache-2.0",
+      "link": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning",
+      "reviewed": "2026-12-17",
+      "terms": "A speed add-on for the Qwen Image editing model, which is also Apache-2.0. The model card names the license."
+    },
+    {
+      "id": "trellis-2",
+      "name": "TRELLIS.2",
+      "match": ["trellis2_shape", "trellis2_texture"],
+      "class": "allowed",
+      "license": "MIT",
+      "link": "https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE",
+      "reviewed": "2026-12-17"
+    },
+    {
+      "id": "triposg",
+      "name": "TripoSG",
+      "match": ["triposg"],
+      "class": "allowed",
+      "license": "MIT",
+      "link": "https://github.com/VAST-AI-Research/TripoSG/blob/main/LICENSE",
+      "reviewed": "2026-12-17"
+    },
+    {
+      "id": "dinov3",
+      "name": "DINOv3",
+      "match": ["dinov3"],
+      "class": "allowed",
+      "license": "DINOv3 License",
+      "link": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/",
+      "reviewed": "2026-12-17",
+      "terms": "Commercial use is allowed. Military, weapons and sanctioned uses are not. The \"Built with DINOv3\" notice is only required when the model itself is distributed, but we include it.",
+      "notice": "Built with DINOv3"
+    },
+    {
+      "id": "ace-step-1.5",
+      "name": "ACE-Step 1.5",
+      "match": ["ace_step_v1_5", "ace_step_v1_5_turbo_lm_0_6b", "ace_step_v1_5_turbo_lm_1_7b", "ace_step_v1_5_turbo_lm_4b"],
+      "class": "allowed",
+      "license": "MIT",
+      "link": "https://github.com/ace-step/ACE-Step-1.5/blob/main/LICENSE",
+      "reviewed": "2026-12-17"
+    },
+    {
+      "id": "qwen3-tts",
+      "name": "Qwen3-TTS",
+      "match": ["qwen3_tts_voicedesign", "qwen3_tts_customvoice", "qwen3_tts_base"],
+      "class": "allowed",
+      "license": "Apache-2.0",
+      "link": "https://github.com/QwenLM/Qwen3-TTS/blob/main/LICENSE",
+      "reviewed": "2026-12-17"
+    },
+    {
+      "id": "birefnet",
+      "name": "BiRefNet",
+      "match": ["birefnet-general"],
+      "class": "allowed",
+      "license": "MIT",
+      "link": "https://github.com/ZhengPeng7/BiRefNet/blob/main/LICENSE",
+      "reviewed": "2026-12-17"
+    },
+    {
+      "id": "stable-audio-3",
+      "name": "Stable Audio 3",
+      "match": ["stable_audio3_small_sfx", "stable_audio3_small", "stable_audio3_medium"],
+      "class": "conditional",
+      "license": "Stability AI Community License",
+      "link": "https://stability.ai/community-license-agreement",
+      "reviewed": "2026-12-17",
+      "conditions": [
+        { "id": "revenue", "text": "You and your affiliates together earn less than US$1,000,000 a year." },
+        {
+          "id": "registered",
+          "text": "You have registered for commercial use with Stability AI at https://stability.ai/community-license."
+        }
+      ],
+      "terms": "You own the output. Commercial use needs registration and ends at US$1M yearly revenue. Output may not be used to build another foundation model. The terms read were the public July 5, 2024 agreement; the copy on the gated model page could not be opened.",
+      "notice": "Powered by Stability AI"
+    },
+    {
+      "id": "qwen-image-2.1",
+      "name": "Qwen Image 2.1",
+      "match": ["qwen_image_21*"],
+      "class": "blocked",
+      "license": "Qwen Research License",
+      "link": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
+      "reviewed": "2026-12-17",
+      "terms": "Non-commercial use only, unless Qwen grants a separate license."
+    },
+    {
+      "id": "flux-2-klein-9b",
+      "name": "FLUX.2 Klein 9B",
+      "match": ["flux2_klein*"],
+      "class": "blocked",
+      "license": "FLUX Non-Commercial License",
+      "link": "https://huggingface.co/black-forest-labs/FLUX.2-klein-9B",
+      "reviewed": "2026-12-17",
+      "terms": "The model page names a non-commercial license. Its full text is behind a sign-in and has not been read, so this stays blocked."
+    },
+    {
+      "id": "supra-tex",
+      "name": "SUPRA-Tex",
+      "match": ["supratex*"],
+      "class": "blocked",
+      "license": "Qwen Research License",
+      "link": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
+      "reviewed": "2026-12-17",
+      "terms": "Its material stage runs on Qwen Image 2.1, which is for non-commercial use only."
+    },
+    {
+      "id": "yue2",
+      "name": "YuE2",
+      "match": ["yue2*"],
+      "class": "blocked",
+      "license": "CC BY-NC 4.0",
+      "link": "https://creativecommons.org/licenses/by-nc/4.0/legalcode",
+      "reviewed": "2026-12-17",
+      "terms": "Non-commercial use only."
+    },
+    {
+      "id": "rmbg-2.0",
+      "name": "Bria RMBG-2.0",
+      "match": ["bria*", "rmbg*"],
+      "class": "blocked",
+      "license": "CC BY-NC 4.0",
+      "link": "https://huggingface.co/briaai/RMBG-2.0",
+      "reviewed": "2026-12-17",
+      "terms": "Non-commercial use only, unless Bria grants a separate license."
+    },
+    {
+      "id": "hunyuan3d-2.1",
+      "name": "Hunyuan3D 2.1",
+      "match": ["hunyuan3d*"],
+      "class": "blocked",
+      "license": "Tencent Hunyuan 3D 2.1 Community License",
+      "link": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
+      "reviewed": "2026-12-17",
+      "terms": "Neither the model nor its output may be used in the EU, the UK or South Korea, which rules out selling a game worldwide."
+    }
+  ]
+}

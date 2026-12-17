@@ -1,0 +1,87 @@
+import { discardAttempt, importPlan, keepOutsideEdits, protectRecords, StudioError, saveCheckpoint } from "@studio/core";
+import type { AgentEvent, AgentRunner } from "./runner.ts";
+
+export interface Checks {
+  build(root: string, signal: AbortSignal): Promise<{ ok: boolean; error?: string }>;
+  playtest(root: string): Promise<{ ok: boolean; problems: string[] }>;
+}
+
+export interface Limits {
+  /** How many times the agent may try to fix a game that fails its checks. */
+  repairs: number;
+  minutes: number;
+}
+
+export const defaultLimits: Limits = { repairs: 3, minutes: 45 };
+
+export interface RequestOptions {
+  root: string;
+  request: string;
+  /** Short name for the checkpoint. */
+  label: string;
+  runner: AgentRunner;
+  checks: Checks;
+  limits?: Limits;
+  session?: string;
+  signal: AbortSignal;
+  onEvent(event: AgentEvent | { kind: "stage"; text: string }): void;
+}
+
+export interface RequestResult {
+  outcome: "ready" | "failed" | "stopped" | "timeout";
+  summary: string;
+  problems: string[];
+  checkpoint?: string;
+  session?: string;
+}
+
+/** Request, build, play, repair. Ends on a new passing checkpoint or back on the last one, never in between. */
+export async function runRequest(options: RequestOptions): Promise<RequestResult> {
+  const { root, runner, checks, onEvent } = options;
+  const limits = options.limits ?? defaultLimits;
+  const status = await runner.detect();
+  if (!status.ready) throw new StudioError(status.reason);
+  await keepOutsideEdits(root);
+  const time = AbortSignal.timeout(limits.minutes * 60000);
+  const signal = AbortSignal.any([options.signal, time]);
+  let { session } = options;
+  let prompt = options.request;
+  let problems: string[] = [];
+  let summary = "";
+  try {
+    for (let attempt = 0; attempt <= limits.repairs; attempt++) {
+      onEvent({ kind: "stage", text: attempt ? `Fixing what the test found (${attempt} of ${limits.repairs})` : "Building" });
+      let result = await runner.run({ root, prompt, session, signal, onEvent });
+      // An old conversation may be gone. The project itself holds everything that matters, so start a new one.
+      if (!result.ok && session && !attempt && !signal.aborted) result = await runner.run({ root, prompt, signal, onEvent });
+      signal.throwIfAborted();
+      session = result.session ?? session;
+      if (!result.ok) {
+        problems = [result.error ?? "The coding agent stopped."];
+        break;
+      }
+      summary = result.summary || summary;
+      await protectRecords(root);
+      onEvent({ kind: "stage", text: "Testing" });
+      problems = importPlan(root);
+      if (!problems.length) {
+        const built = await checks.build(root, signal);
+        signal.throwIfAborted();
+        problems = built.ok ? (await checks.playtest(root)).problems : [`The build failed:\n${built.error}`];
+      }
+      signal.throwIfAborted();
+      if (!problems.length) {
+        const checkpoint = await saveCheckpoint(root, options.label);
+        return { outcome: "ready", summary, problems, checkpoint, session };
+      }
+      prompt = `The game failed its check. Find the cause of each problem and fix it. Do not weaken the playtest hook to make it pass.\n\n${problems.map((problem) => `- ${problem}`).join("\n")}`;
+    }
+  } catch (error) {
+    if (!signal.aborted) problems = [error instanceof Error ? error.message : String(error)];
+  }
+  await discardAttempt(root);
+  if (options.signal.aborted) return { outcome: "stopped", summary: "", problems: [], session };
+  if (time.aborted)
+    return { outcome: "timeout", summary: "", problems: [`It was not finished within ${limits.minutes} minutes.`, ...problems], session };
+  return { outcome: "failed", summary, problems, session };
+}
