@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Studio: describe a game, play it minutes later</title>
+<meta name="description" content="Describe a game in a chat and play it minutes later. Then give it real art and sound, made on your own graphics card. Open source, runs on your computer.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e1233">
+<meta property="og:title" content="Game Studio">
+<meta property="og:description" content="Describe a game in a chat, play it minutes later, then give it real art and sound made on your own graphics card.">
+<meta property="og:image" content="media/glowberry/1-searchlight.jpg">
+<link rel="preload" href="fonts/bungee-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Bungee"; src: url("fonts/bungee-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("fonts/barlow-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+
+:root {
+  --room: #0e1233;
+  --laminate: #2546b8;
+  --laminate-deep: #1c3793;
+  --laminate-shade: #16296f;
+  --deck: #141f5c;
+  --tmold: #f5c518;
+  --marquee: #ffd84d;
+  --marquee-hot: #fff2b0;
+  --ink: #15123a;
+  --ink-soft: #3b3770;
+  --bezel: #0a0b12;
+  --paper: #eef1f8;
+  --paper-line: #c9d0e4;
+  --on-blue: #ffffff;
+  --on-blue-soft: #cdd7ff;
+  --phosphor: #fff4d6;
+  --phosphor-dim: #b9b39f;
+  --btn-red: #ff5a4a;
+  --btn-yellow: #f5c518;
+  --btn-green: #3cc46a;
+  --btn-blue: #5c9dff;
+  --btn-white: #f2f2f2;
+  --display: "Bungee", "Barlow Condensed", sans-serif;
+  --body: "Barlow", system-ui, sans-serif;
+  --label: "Barlow Condensed", "Barlow", sans-serif;
+  --space: clamp(1rem, 0.6rem + 1.6vw, 1.75rem);
+  --edge: clamp(4px, 0.5vw, 7px);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scrollbar-color: var(--tmold) var(--room); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--room);
+  color: var(--on-blue);
+  font: 400 1.0625rem/1.55 var(--body);
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--tmold); color: var(--ink); }
+img, video { display: block; max-width: 100%; }
+a { color: inherit; text-underline-offset: 0.2em; text-decoration-thickness: 0.08em; }
+a:hover { text-decoration-thickness: 0.14em; }
+:focus-visible { outline: 3px solid var(--tmold); outline-offset: 3px; border-radius: 4px; }
+::-webkit-scrollbar { width: 12px; }
+::-webkit-scrollbar-track { background: var(--room); }
+::-webkit-scrollbar-thumb { background: var(--tmold); border: 3px solid var(--room); border-radius: 8px; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--marquee); color: var(--ink); padding: 0.6rem 1rem; z-index: 10; font-weight: 600; }
+.skip:focus { left: 1rem; top: 1rem; }
+
+/* The cabinet: cobalt laminate between yellow T-molding edges */
+.cabinet {
+  max-width: 1280px;
+  margin: 0 auto;
+  background:
+    linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 18%, rgba(0,0,0,0) 82%, rgba(0,0,0,0.12)),
+    var(--laminate);
+  border-inline: var(--edge) solid var(--tmold);
+  box-shadow: 0 0 0 1px #000, 0 30px 80px rgba(0,0,0,0.5);
+  position: relative;
+}
+
+/* Marquee */
+.marquee {
+  position: relative;
+  background:
+    radial-gradient(ellipse 60% 120% at 50% 50%, var(--marquee-hot), var(--marquee) 62%, #f0bf2a 100%);
+  color: var(--ink);
+  border-bottom: 10px solid var(--bezel);
+  padding: clamp(0.8rem, 1.6vw, 1.3rem) var(--space) clamp(0.6rem, 1.2vw, 0.9rem);
+  text-align: center;
+  overflow: hidden;
+}
+.marquee .name {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(2.2rem, 1rem + 5vw, 4.6rem);
+  line-height: 0.95;
+  letter-spacing: 0.01em;
+  margin: 0;
+  position: relative; z-index: 1;
+}
+.marquee nav { position: relative; z-index: 1; margin-top: 0.55rem; }
+.marquee nav ul { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.6rem; margin: 0; padding: 0; }
+.marquee nav a {
+  font: 600 clamp(0.95rem, 0.85rem + 0.35vw, 1.15rem)/1.2 var(--label);
+  text-transform: uppercase; letter-spacing: 0.08em; text-decoration: none; color: var(--ink);
+  padding: 0.25rem 0;
+  border-bottom: 2px solid transparent;
+}
+.marquee nav a:hover { border-bottom-color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .marquee { animation: power-on 900ms steps(1, end) both; }
+  @keyframes power-on {
+    0% { filter: brightness(0.45) saturate(0.6); }
+    18% { filter: none; }
+    26% { filter: brightness(0.55) saturate(0.7); }
+    40% { filter: none; }
+    100% { filter: none; }
+  }
+}
+
+/* Screen in its bezel */
+.attract { padding: clamp(1rem, 2.4vw, 2rem) var(--space) 0; }
+.bezel {
+  background: var(--bezel);
+  border-radius: clamp(10px, 1.4vw, 22px);
+  padding: clamp(10px, 1.6vw, 22px);
+  box-shadow: inset 0 0 0 2px #23263a, 0 18px 40px rgba(0,0,0,0.55);
+}
+.attract .bezel {
+  width: min(100%, max(320px, calc((100svh - 30rem) * 16 / 9)), 1040px);
+  margin: 0 auto;
+}
+.screen {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  border-radius: clamp(6px, 0.8vw, 12px);
+  background: #05060c;
+  overflow: hidden;
+}
+.screen video, .screen img { width: 100%; height: 100%; object-fit: cover; }
+.screen { position: relative; }
+.attract-loop { display: none; position: absolute; inset: 0; }
+.attract-loop img { position: absolute; inset: 0; opacity: 0; transition: opacity 600ms ease-out; object-fit: cover; object-position: top center; }
+.attract-loop img.on { opacity: 1; }
+.attract-loop p {
+  position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); margin: 0;
+  background: var(--bezel); color: var(--marquee); padding: 0.5rem 1rem 0.45rem; border-radius: 6px;
+  font: 400 clamp(0.75rem, 0.6rem + 0.6vw, 1.05rem)/1.2 var(--display); letter-spacing: 0.02em; white-space: nowrap;
+}
+.screen.no-video video { display: none; }
+.screen.no-video .attract-loop { display: block; }
+
+/* Control panel */
+.deck {
+  margin-top: clamp(1rem, 2.4vw, 2rem);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0) 40%),
+    var(--deck);
+  border-top: var(--edge) solid var(--tmold);
+  box-shadow: inset 0 14px 22px -10px rgba(0,0,0,0.55);
+}
+.panel {
+  padding: clamp(1.2rem, 2.4vw, 2rem) var(--space) clamp(2rem, 4vw, 3.2rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: clamp(1.2rem, 4vw, 4rem);
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.panel h1 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(1.45rem, 0.9rem + 1.9vw, 2.45rem);
+  line-height: 1.04;
+  letter-spacing: 0;
+  margin: 0 0 0.5rem;
+  text-wrap: balance;
+}
+.panel p { margin: 0; max-width: 54ch; color: var(--on-blue-soft); font-size: clamp(1.05rem, 0.95rem + 0.4vw, 1.3rem); }
+.buttons { display: flex; gap: clamp(1.2rem, 3vw, 2.4rem); align-items: flex-start; }
+
+/* Arcade buttons */
+.arcade {
+  --cap: var(--btn-red);
+  --size: 6.4rem;
+  display: grid; justify-items: center; gap: 0.6rem;
+  text-decoration: none; color: var(--on-blue);
+  font: 600 1.05rem/1.15 var(--label); text-transform: uppercase; letter-spacing: 0.08em;
+  text-align: center;
+}
+.arcade .cap {
+  width: var(--size); height: var(--size);
+  border-radius: 50%;
+  background: var(--bezel);
+  padding: calc(var(--size) * 0.09);
+  box-shadow: 0 6px 14px rgba(0,0,0,0.55);
+  display: block;
+}
+.arcade .cap span {
+  display: grid; place-items: center;
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--cap) 85%, #fff) 0, var(--cap) 46%, color-mix(in srgb, var(--cap) 94%, #000) 100%);
+  box-shadow: inset 0 -7px 10px rgba(0,0,0,0.38), inset 0 5px 8px rgba(255,255,255,0.45), 0 6px 7px rgba(0,0,0,0.55);
+  transform: translateY(-4px);
+  transition: transform 90ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 90ms cubic-bezier(0.16, 1, 0.3, 1);
+  font: 400 calc(var(--size) * 0.19)/1 var(--display);
+  color: var(--ink);
+}
+.arcade:hover .cap span { transform: translateY(-2px); box-shadow: inset 0 -7px 10px rgba(0,0,0,0.38), inset 0 5px 8px rgba(255,255,255,0.45), 0 4px 5px rgba(0,0,0,0.55); }
+.arcade:active .cap span { transform: translateY(1px); box-shadow: inset 0 -4px 8px rgba(0,0,0,0.38), inset 0 3px 6px rgba(255,255,255,0.35), 0 1px 2px rgba(0,0,0,0.55); }
+.arcade small { display: block; font: 400 0.95rem/1.3 var(--body); text-transform: none; letter-spacing: 0; color: var(--on-blue-soft); }
+.arcade.small { --size: 4.6rem; --cap: var(--btn-white); }
+.arcade:focus-visible { outline: none; }
+.arcade:focus-visible .cap { outline: 3px solid var(--tmold); outline-offset: 4px; }
+
+/* Sections inside the cabinet */
+.band {
+  border-top: var(--edge) solid var(--tmold);
+  padding: clamp(3rem, 7vw, 6rem) var(--space);
+}
+.band.deep { background: var(--laminate-deep); }
+.band h2 {
+  font-family: var(--display); font-weight: 400;
+  font-size: clamp(2rem, 1.1rem + 3.6vw, 4rem);
+  line-height: 1; margin: 0 0 1rem; letter-spacing: 0;
+}
+.lede { max-width: 60ch; color: var(--on-blue-soft); font-size: clamp(1.05rem, 0.98rem + 0.3vw, 1.2rem); margin: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; }
+
+/* Instruction sheet */
+.sheet {
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 6px;
+  margin-top: clamp(2rem, 4vw, 3rem);
+  padding: clamp(1.4rem, 4vw, 3.4rem);
+  box-shadow: 0 2px 0 rgba(255,255,255,0.3) inset, 0 20px 50px rgba(0,0,0,0.45);
+}
+.sheet-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+  border-bottom: 3px solid var(--ink); padding-bottom: 0.8rem; margin-bottom: clamp(1.5rem, 3vw, 2.4rem);
+  font: 600 1rem/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.1em;
+}
+.sheet-head b { font-family: var(--display); font-weight: 400; font-size: clamp(1.3rem, 1rem + 1vw, 1.8rem); letter-spacing: 0.02em; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: clamp(2.2rem, 5vw, 4rem); }
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr);
+  gap: clamp(1.2rem, 3.5vw, 3.2rem);
+  align-items: center;
+}
+.step:nth-child(even) { grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.85fr); }
+.step:nth-child(even) .step-text { order: 2; }
+.step-text h3 {
+  display: flex; align-items: center; gap: 0.85rem;
+  font: 600 clamp(1.5rem, 1.2rem + 1.1vw, 2.1rem)/1.1 var(--label);
+  text-transform: uppercase; letter-spacing: 0.03em; margin: 0 0 0.7rem;
+}
+.dot {
+  --cap: var(--btn-red);
+  flex: none; width: 2.6rem; height: 2.6rem; border-radius: 50%;
+  display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--cap) 85%, #fff), var(--cap) 50%, color-mix(in srgb, var(--cap) 94%, #000));
+  box-shadow: 0 0 0 4px var(--bezel), inset 0 -4px 6px rgba(0,0,0,0.35), 0 5px 8px 2px rgba(0,0,0,0.3);
+  font: 400 1.05rem/1 var(--display); color: var(--ink);
+}
+.step:nth-child(1) .dot { --cap: var(--btn-red); }
+.step:nth-child(2) .dot { --cap: var(--btn-yellow); }
+.step:nth-child(3) .dot { --cap: var(--btn-green); }
+.step:nth-child(4) .dot { --cap: var(--btn-blue); }
+.step:nth-child(5) .dot { --cap: var(--btn-white); }
+.step-text p { margin: 0 0 0.7rem; max-width: 42ch; }
+.step-text p:last-child { margin-bottom: 0; }
+.step-text .aside { color: var(--ink-soft); font-size: 0.98rem; }
+.shot {
+  margin: 0;
+  background: var(--bezel);
+  border-radius: 12px;
+  padding: clamp(6px, 0.8vw, 10px);
+  box-shadow: 0 14px 30px rgba(0,0,0,0.28);
+}
+.shot img { border-radius: 6px; width: 100%; height: auto; aspect-ratio: 1280 / 860; }
+
+/* Wiring sheet */
+.wiring { display: block; }
+.wiring .sheet { margin: clamp(2rem, 4vw, 3rem) auto 0; max-width: 1000px; padding: clamp(0.5rem, 1.5vw, 1.2rem); background: #f4f2ee; }
+.wiring .sheet img { width: 100%; height: auto; border-radius: 3px; }
+.wiring .missing { display: none; padding: 3rem 1rem; text-align: center; font: 600 1rem/1.4 var(--label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); border: 2px dashed var(--paper-line); }
+.wiring .sheet.is-missing img { display: none; }
+.wiring .sheet.is-missing .missing { display: block; }
+.parts { list-style: none; padding: 0; margin: 1.6rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.1rem clamp(1.2rem, 3vw, 2.4rem); }
+.parts li { padding-top: 1rem; border-top: 2px solid rgba(205,215,255,0.35); }
+.parts b { display: block; font: 600 1.15rem/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.25rem; }
+.parts span { color: var(--on-blue-soft); }
+
+/* Games */
+.games { display: grid; gap: clamp(3rem, 7vw, 5.5rem); margin-top: clamp(2rem, 4vw, 3rem); }
+.game { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(1.4rem, 4vw, 3.5rem); align-items: center; }
+.game.flip { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); }
+.game.flip .game-text { order: -1; }
+.game .screen.wide { aspect-ratio: 1280 / 720; }
+.game .screen.wide img { object-fit: cover; }
+.thumbs { display: flex; gap: 0.6rem; margin-top: 0.75rem; }
+.thumbs button {
+  flex: 1; padding: 0; border: 0; background: var(--bezel); border-radius: 6px; cursor: pointer;
+  outline-offset: 2px; box-shadow: 0 0 0 3px transparent; transition: box-shadow 160ms ease-out;
+}
+.thumbs button img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; opacity: 0.7; transition: opacity 160ms ease-out; }
+.thumbs button:hover img, .thumbs button[aria-pressed="true"] img { opacity: 1; }
+.thumbs button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--tmold); }
+.game-text h3 { font: 400 clamp(2rem, 1.3rem + 2.6vw, 3.3rem)/1 var(--display); margin: 0 0 0.4rem; }
+.game-text .meta { font: 600 1rem/1.3 var(--label); text-transform: uppercase; letter-spacing: 0.1em; color: var(--tmold); margin: 0 0 1rem; }
+.game-text p { margin: 0 0 1.2rem; max-width: 40ch; }
+.play {
+  display: inline-flex; align-items: center; gap: 0.6rem;
+  background: var(--marquee); color: var(--ink); text-decoration: none;
+  font: 600 1.15rem/1 var(--label); text-transform: uppercase; letter-spacing: 0.08em;
+  padding: 0.85rem 1.3rem 0.8rem; border-radius: 999px;
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,0.12), 0 5px 12px rgba(0,0,0,0.4);
+  transition: transform 90ms cubic-bezier(0.16,1,0.3,1), box-shadow 90ms cubic-bezier(0.16,1,0.3,1);
+}
+.play:hover { text-decoration: none; transform: translateY(-1px); box-shadow: inset 0 -3px 0 rgba(0,0,0,0.12), 0 8px 16px rgba(0,0,0,0.45); }
+.play:active { transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.4); }
+.play svg { width: 1.05em; height: 1.05em; }
+
+/* Credits: the high-score screen */
+.credits .bezel { margin-top: clamp(2rem, 4vw, 3rem); }
+.crt {
+  background: #070914;
+  border-radius: clamp(6px, 0.8vw, 12px);
+  color: var(--phosphor);
+  padding: clamp(1.4rem, 4vw, 3.4rem) clamp(1.1rem, 4vw, 3.6rem);
+}
+.crt-title { text-align: center; font: 400 clamp(1.1rem, 0.9rem + 1vw, 1.6rem)/1.2 var(--display); color: var(--btn-yellow); letter-spacing: 0.06em; margin: 0 0 0.4rem; }
+.crt-sub { text-align: center; color: var(--phosphor-dim); margin: 0 auto clamp(1.8rem, 4vw, 2.8rem); max-width: 52ch; }
+.score-head {
+  display: grid; grid-template-columns: minmax(9rem, 0.6fr) minmax(0, 2fr); gap: 0 clamp(1rem, 3vw, 2.4rem);
+  font: 400 0.8rem/1 var(--display); letter-spacing: 0.08em; color: var(--phosphor-dim);
+  padding-bottom: 0.7rem; border-bottom: 2px solid rgba(255,244,214,0.35);
+}
+.score { list-style: none; margin: 0; padding: 0; }
+.rank { display: block; font-size: 1.9em; line-height: 1; margin-bottom: 0.35rem; font-variant-numeric: tabular-nums; }
+.score > li {
+  display: grid; grid-template-columns: minmax(9rem, 0.6fr) minmax(0, 2fr); gap: 0.4rem clamp(1rem, 3vw, 2.4rem);
+  padding: clamp(1.1rem, 2.4vw, 1.6rem) 0;
+  border-top: 1px dashed rgba(255,244,214,0.22);
+}
+.score > li:first-child { border-top: 0; }
+.score .role { font: 400 clamp(0.85rem, 0.78rem + 0.3vw, 1rem)/1.3 var(--display); letter-spacing: 0.04em; padding-top: 0.3rem; }
+.score > li:nth-child(5n+1) .role { color: #ff6b5e; }
+.score > li:nth-child(5n+2) .role { color: var(--btn-yellow); }
+.score > li:nth-child(5n+3) .role { color: #4fd07c; }
+.score > li:nth-child(5n+4) .role { color: #7fb2ff; }
+.score > li:nth-child(5n+5) .role { color: var(--phosphor); }
+.score h3 { font: 600 clamp(1.35rem, 1.1rem + 0.9vw, 1.8rem)/1.15 var(--label); letter-spacing: 0.02em; margin: 0 0 0.35rem; text-transform: uppercase; }
+.score h3 a { text-decoration-color: rgba(255,244,214,0.45); }
+.score h3 a:hover { text-decoration-color: currentColor; }
+.score .by { color: var(--btn-yellow); font-weight: 600; margin: 0 0 0.5rem; }
+.score p { margin: 0 0 0.5rem; max-width: 62ch; color: #e9e2c8; }
+.score p:last-child { margin-bottom: 0; }
+.score .note { color: var(--phosphor-dim); font-style: italic; }
+.models { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.15rem 2rem; }
+.models li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px dotted rgba(255,244,214,0.18); }
+.models a { text-decoration: none; }
+.models a:hover { text-decoration: underline; }
+.models span { color: var(--phosphor-dim); font-size: 0.95rem; text-align: right; white-space: nowrap; }
+.inline-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; }
+.inline-list a { text-decoration-color: rgba(255,244,214,0.45); }
+
+/* Closing panel */
+.closer { text-align: center; }
+.closer h2 { margin-bottom: 0.6rem; }
+.closer .lede { margin: 0 auto 2.2rem; }
+.closer .buttons { justify-content: center; }
+footer {
+  border-top: var(--edge) solid var(--tmold);
+  background: var(--laminate-shade);
+  color: var(--on-blue-soft);
+  padding: 1.6rem var(--space) 2rem;
+  font-size: 0.95rem;
+}
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.8rem 2rem; }
+footer p { margin: 0; max-width: 70ch; }
+
+/* Phone and tablet */
+@media (max-width: 860px) {
+  .panel { grid-template-columns: 1fr; text-align: left; }
+  .buttons { justify-content: flex-start; }
+  .step, .step:nth-child(even), .wiring, .game, .game.flip { grid-template-columns: 1fr; }
+  .step:nth-child(even) .step-text, .game.flip .game-text { order: 0; }
+  .score > li, .score-head { grid-template-columns: 3.2rem minmax(0, 1fr); gap: 0 0.8rem; }
+  .score .role-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .crt { padding-inline: 1rem; }
+}
+@media (max-width: 520px) {
+  .arcade { --size: 5.4rem; }
+  .arcade.small { --size: 4.2rem; }
+  .marquee nav ul { gap: 0.1rem 1.1rem; }
+  .models { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="cabinet">
+  <header class="marquee">
+    <p class="name">Game Studio</p>
+    <nav aria-label="Sections">
+      <ul>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#games">Games</a></li>
+        <li><a href="#credits">Credits</a></li>
+        <li><a href="https://github.com/natea/gamestudio">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="attract" aria-label="Explainer video">
+      <div class="bezel">
+        <div class="screen">
+          <video controls playsinline preload="metadata" poster="media/explainer-poster.jpg" aria-label="Explainer: how Game Studio makes a game">
+            <source src="media/explainer.mp4" type="video/mp4">
+            <p>Your browser can't play this video. <a href="media/explainer.mp4">Download the explainer</a>.</p>
+          </video>
+          <div class="attract-loop" aria-hidden="true">
+            <img class="on" src="media/studio/home.webp" alt="">
+            <img src="media/studio/play.webp" alt="" loading="lazy">
+            <img src="media/studio/assets.webp" alt="" loading="lazy">
+            <img src="media/studio/history.webp" alt="" loading="lazy">
+            <img src="media/studio/release.webp" alt="" loading="lazy">
+            <p>Explainer video coming soon</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="deck" aria-labelledby="offer"><div class="panel">
+      <div>
+        <h1 id="offer">Describe a game in a chat. Play it minutes later.</h1>
+        <p>Then give it real art and sound, made on your own graphics card. A coding agent on your computer writes it. The studio tests every version and keeps them all.</p>
+      </div>
+      <div class="buttons">
+        <a class="arcade red" href="https://github.com/natea/gamestudio/blob/main/docs/install.md">
+          <span class="cap"><span>Start</span></span>
+          Install it<small>The install guide</small>
+        </a>
+        <a class="arcade small" href="https://github.com/natea/gamestudio">
+          <span class="cap"><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7 3 12l5 5M16 7l5 5-5 5"/></svg></span></span>
+          Source<small>On GitHub</small>
+        </a>
+      </div>
+    </div></section>
+
+    <section class="band deep" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <h2 id="how-title">How it works</h2>
+        <p class="lede">Two tools do the work. A coding agent writes the game in Phaser for 2D or three.js for 3D. WanGP, with its Deepy Prime assistant, makes the pictures, 3D models, music and voices. It never writes code.</p>
+
+        <div class="sheet">
+          <div class="sheet-head"><b>How to play</b><span>Shown: Glowberry, the first game made this way</span></div>
+          <ol class="steps">
+            <li class="step">
+              <div class="step-text">
+                <h3><span class="dot" aria-hidden="true">1</span>Describe it</h3>
+                <p>Write who you play, what you do and what makes it hard. Pick 2D or 3D, or let the studio decide.</p>
+                <p class="aside">Choose whether you plan to sell it. Selling allows fewer AI models, because some licenses forbid it.</p>
+              </div>
+              <figure class="shot"><img src="media/studio/home.webp" width="1280" height="860" loading="lazy" alt="The studio home page with a game description typed in: a fox collects glowing berries in a dark forest and has to stay out of the owl's sight."></figure>
+            </li>
+            <li class="step">
+              <div class="step-text">
+                <h3><span class="dot" aria-hidden="true">2</span>Play it</h3>
+                <p>The coding agent builds the first version, plays it in a hidden Chrome window, and repairs it if it doesn't start. That takes a few minutes.</p>
+                <p class="aside">Then ask for changes in plain words, one at a time. You can attach a screenshot to show what you mean.</p>
+              </div>
+              <figure class="shot"><img src="media/studio/play.webp" width="1280" height="860" loading="lazy" alt="The Play tab running Glowberry, with the conversation about changes on the left."></figure>
+            </li>
+            <li class="step">
+              <div class="step-text">
+                <h3><span class="dot" aria-hidden="true">3</span>Make the art and sound</h3>
+                <p>The agent lists every picture, sprite, model, track and sound the game needs, all in one style. WanGP makes each one on your graphics card, with a model your plan allows.</p>
+                <p class="aside">Until then the game shows labelled placeholders. Every asset keeps every version.</p>
+              </div>
+              <figure class="shot"><img src="media/studio/assets.webp" width="1280" height="860" loading="lazy" alt="The Assets tab, with a forest floor picture and two versions of the fox sprite."></figure>
+            </li>
+            <li class="step">
+              <div class="step-text">
+                <h3><span class="dot" aria-hidden="true">4</span>Go back</h3>
+                <p>Every change and every new asset is saved as a version. Go back to any of them. Nothing in the list is deleted, so you can come forward again.</p>
+              </div>
+              <figure class="shot"><img src="media/studio/history.webp" width="1280" height="860" loading="lazy" alt="The History tab, with one entry per change and a Go back to this button on each."></figure>
+            </li>
+            <li class="step">
+              <div class="step-text">
+                <h3><span class="dot" aria-hidden="true">5</span>Release it</h3>
+                <p>The studio plays the finished build once more and checks every asset's license against your plan. It refuses a file you may not sell.</p>
+                <p class="aside">It writes the AI disclosure for itch.io, and uploads with butler after asking you.</p>
+              </div>
+              <figure class="shot"><img src="media/studio/release.webp" width="1280" height="860" loading="lazy" alt="The Release tab, with the web build, the AI disclosure text and the itch.io upload form."></figure>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="inside" aria-labelledby="inside-title">
+      <div class="wrap wiring">
+        <div>
+          <h2 id="inside-title">Inside the cabinet</h2>
+          <p class="lede">Everything runs on machines you control. Nothing is hosted for you.</p>
+          <ul class="parts">
+            <li><b>Your computer</b><span>The studio, the coding agent you chose, and Chrome for playtests. The agent uses your own account.</span></li>
+            <li><b>Your graphics card</b><span>WanGP with Deepy Prime and the studio's bridge plugin. Here that is an NVIDIA DGX Spark. Without it, games keep their placeholders.</span></li>
+            <li><b>itch.io</b><span>Where releases go, through butler, only when you say so.</span></li>
+          </ul>
+        </div>
+        <figure class="sheet" id="wiring-sheet">
+          <a href="media/architecture.png"><img src="media/architecture.png" width="1600" height="1508" loading="lazy" alt="Architecture diagram. On your computer: Game Studio, with its playtest, versions, license check and release steps, sends changes to the coding agent (Claude Code, Codex, OpenCode, Gemini CLI or Grok Build), which writes Phaser or three.js games guided by awesome-gamedev-agent-skills. On your network: an NVIDIA DGX Spark runs WanGP with Deepy Prime through the studio_bridge plugin, making images, cutouts, 3D models, music, sound effects and voices with models you can sell with. Releases upload to itch.io after you agree."></a>
+          <p class="missing">Diagram coming soon</p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band deep" id="games" aria-labelledby="games-title">
+      <div class="wrap">
+        <h2 id="games-title">Games made with it</h2>
+        <p class="lede">Two games so far. Both are on itch.io and play in the browser.</p>
+        <div class="games">
+          <article class="game" aria-labelledby="g1">
+            <div>
+              <div class="bezel"><div class="screen wide"><img data-main src="media/glowberry/1-searchlight.jpg" width="1280" height="720" loading="lazy" alt="Glowberry: the owl's searchlight sweeps a moonlit forest clearing while the fox hides near glowing berries."></div></div>
+              <div class="thumbs" role="group" aria-label="Glowberry screenshots">
+                <button type="button" aria-pressed="true" data-src="media/glowberry/1-searchlight.jpg" data-alt="Glowberry: the owl's searchlight sweeps a moonlit forest clearing while the fox hides near glowing berries."><img src="media/glowberry/1-searchlight.jpg" alt="Searchlight" loading="lazy"></button>
+                <button type="button" aria-pressed="false" data-src="media/glowberry/2-spotted.jpg" data-alt="Glowberry: the owl spots the fox. Out of the light, get behind a tree."><img src="media/glowberry/2-spotted.jpg" alt="Spotted" loading="lazy"></button>
+                <button type="button" aria-pressed="false" data-src="media/glowberry/4-caught.jpg" data-alt="Glowberry: the owl caught you. Carry fewer at once and the owl takes longer to spot you."><img src="media/glowberry/4-caught.jpg" alt="Caught" loading="lazy"></button>
+              </div>
+            </div>
+            <div class="game-text">
+              <h3 id="g1">Glowberry</h3>
+              <p class="meta">2D stealth, made with Phaser</p>
+              <p>A fox gathers glowing berries and carries them home before dawn. An owl sweeps the forest with its gaze like a searchlight. Every berry you carry makes you glow, so greed makes you easier to see.</p>
+              <a class="play" href="https://nateaune.itch.io/glowberry"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Play on itch.io</a>
+            </div>
+          </article>
+
+          <article class="game flip" aria-labelledby="g2">
+            <div>
+              <div class="bezel"><div class="screen wide"><img data-main src="media/spellchess/1-astral-storm.jpg" width="1280" height="633" loading="lazy" alt="Spellchess: a 3D chess board lit by candles, a jade piece casting Astral Storm."></div></div>
+              <div class="thumbs" role="group" aria-label="Spellchess screenshots">
+                <button type="button" aria-pressed="true" data-src="media/spellchess/1-astral-storm.jpg" data-alt="Spellchess: a 3D chess board lit by candles, a jade piece casting Astral Storm."><img src="media/spellchess/1-astral-storm.jpg" alt="Astral Storm" loading="lazy"></button>
+                <button type="button" aria-pressed="false" data-src="media/spellchess/2-cast-rings.jpg" data-alt="Spellchess: rings on the board show where the queen can move and which red piece she can cast at."><img src="media/spellchess/2-cast-rings.jpg" alt="Cast rings" loading="lazy"></button>
+                <button type="button" aria-pressed="false" data-src="media/spellchess/3-royal-sunburst.jpg" data-alt="Spellchess: Scarlet, the sorceress, casts Royal Sunburst and shatters a shield."><img src="media/spellchess/3-royal-sunburst.jpg" alt="Royal Sunburst" loading="lazy"></button>
+              </div>
+            </div>
+            <div class="game-text">
+              <h3 id="g2">Spellchess</h3>
+              <p class="meta">3D chess against an AI sorceress</p>
+              <p>Play chess against Scarlet, a sorceress. Every capture is a spell.</p>
+              <a class="play" href="https://nateaune.itch.io/spellchess"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Play on itch.io</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band credits" id="credits" aria-labelledby="credits-title">
+      <div class="wrap">
+        <h2 id="credits-title">Credits</h2>
+        <p class="lede">Game Studio is a thin layer over other people's hard work. These are the projects that make it go. Thank you.</p>
+        <div class="bezel">
+          <div class="crt">
+            <p class="crt-title">Thanks for playing</p>
+            <p class="crt-sub">Separate projects, each with its own license. Listing them here does not mean they endorse Game Studio.</p>
+            <div class="score-head" aria-hidden="true"><span>Rank</span><span>Credit</span></div>
+            <ol class="score">
+              <li>
+                <span class="role"><span class="rank">1st</span><span class="role-name">Game know-how</span></span>
+                <div>
+                  <h3><a href="https://gamedev-skills.github.io/awesome-gamedev-agent-skills/">awesome-gamedev-agent-skills</a></h3>
+                  <p class="by">by Abhishek Barali, gamedev-skills</p>
+                  <p>Game dev skills for your AI coding agent: 82 skills across 12 engines, open source under Apache-2.0. Every game the studio makes gets these guides, such as game feel, cameras and audio design. A pinned copy ships in the repo.</p>
+                </div>
+              </li>
+              <li>
+                <span class="role"><span class="rank">2nd</span><span class="role-name">Art and sound</span></span>
+                <div>
+                  <h3><a href="https://wangp.ai/">WanGP and Deepy Prime</a></h3>
+                  <p class="by">by DeepBeepMeep and the WanGP community</p>
+                  <p>A free platform for running video, image, audio and 3D models on your own computer, built for graphics cards with little memory. Deepy, its built-in assistant, plans the steps and uses WanGP's models and tools. It made the pictures and the music in Glowberry.</p>
+                  <p class="note">WanGP is a separate project with its own license. Its author did not make or endorse Game Studio.</p>
+                </div>
+              </li>
+              <li>
+                <span class="role"><span class="rank">3rd</span><span class="role-name">Open models</span></span>
+                <div>
+                  <h3>The models WanGP may use</h3>
+                  <p>The studio's license list allows these for games you sell. Each link goes to its license.</p>
+                  <ul class="models">
+                    <li><a href="https://github.com/Tongyi-MAI/Z-Image/blob/main/LICENSE">Z-Image Turbo</a><span>pictures</span></li>
+                    <li><a href="https://huggingface.co/inclusionAI/TwinFlow-Z-Image-Turbo">TwinFlow Z-Image Turbo</a><span>pictures</span></li>
+                    <li><a href="https://github.com/QwenLM/Qwen-Image/blob/main/LICENSE">Qwen Image</a><span>pictures, edits</span></li>
+                    <li><a href="https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning">Qwen Image Edit 2511 Lightning</a><span>edits</span></li>
+                    <li><a href="https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE">TRELLIS.2</a><span>3D models</span></li>
+                    <li><a href="https://github.com/VAST-AI-Research/TripoSG/blob/main/LICENSE">TripoSG</a><span>3D models</span></li>
+                    <li><a href="https://ai.meta.com/resources/models-and-libraries/dinov3-license/">DINOv3</a><span>image understanding</span></li>
+                    <li><a href="https://github.com/ace-step/ACE-Step-1.5/blob/main/LICENSE">ACE-Step 1.5</a><span>music</span></li>
+                    <li><a href="https://github.com/QwenLM/Qwen3-TTS/blob/main/LICENSE">Qwen3-TTS</a><span>voices</span></li>
+                    <li><a href="https://github.com/ZhengPeng7/BiRefNet/blob/main/LICENSE">BiRefNet</a><span>cutouts</span></li>
+                    <li><a href="https://stability.ai/community-license-agreement">Stable Audio 3</a><span>sound effects, music</span></li>
+                  </ul>
+                  <p class="note">Built with DINOv3. Powered by Stability AI. Stable Audio 3 is allowed for selling only under the conditions of its community license, which the studio asks you to confirm.</p>
+                </div>
+              </li>
+              <li>
+                <span class="role"><span class="rank">4th</span><span class="role-name">Coding agents</span></span>
+                <div>
+                  <h3>The agents that write the games</h3>
+                  <ul class="inline-list">
+                    <li><a href="https://claude.com/claude-code">Claude Code</a></li>
+                    <li><a href="https://developers.openai.com/codex/cli">Codex</a></li>
+                    <li><a href="https://opencode.ai">OpenCode</a></li>
+                    <li><a href="https://github.com/google-gemini/gemini-cli">Gemini CLI</a></li>
+                    <li>Grok Build</li>
+                  </ul>
+                  <p class="note">Claude Code is the one the studio is tested with most.</p>
+                </div>
+              </li>
+              <li>
+                <span class="role"><span class="rank">5th</span><span class="role-name">Engines and tools</span></span>
+                <div>
+                  <h3>What the games run on</h3>
+                  <ul class="inline-list">
+                    <li><a href="https://phaser.io">Phaser</a></li>
+                    <li><a href="https://threejs.org">three.js</a></li>
+                    <li><a href="https://itch.io">itch.io</a></li>
+                    <li><a href="https://itch.io/docs/butler/">butler</a></li>
+                  </ul>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band deep closer" aria-labelledby="close-title">
+      <div class="wrap">
+        <h2 id="close-title">Make your first game</h2>
+        <p class="lede">It runs on macOS, Linux and Windows. You need a coding agent you're signed in to, and Chrome, Edge or Chromium. WanGP is optional.</p>
+        <div class="buttons">
+          <a class="arcade red" href="https://github.com/natea/gamestudio/blob/main/docs/install.md">
+            <span class="cap"><span>Start</span></span>
+            Install it<small>The install guide</small>
+          </a>
+          <a class="arcade small" href="https://github.com/natea/gamestudio/blob/main/docs/make-a-game.md">
+            <span class="cap"><span aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10l4 4v12H5z"/><path d="M9 12h6M9 16h6"/></svg></span></span>
+            Read the guide<small>Make a game</small>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Game Studio is open source under Apache-2.0. WanGP is a separate project with its own license, is not included, and does not endorse this one.</p>
+      <p><a href="https://github.com/natea/gamestudio">github.com/natea/gamestudio</a></p>
+    </div>
+  </footer>
+</div>
+<script>
+  document.querySelectorAll(".thumbs").forEach(function (group) {
+    var main = group.parentElement.querySelector("[data-main]");
+    group.addEventListener("click", function (e) {
+      var btn = e.target.closest("button");
+      if (!btn) return;
+      main.src = btn.dataset.src;
+      main.alt = btn.dataset.alt;
+      group.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b === btn)); });
+    });
+  });
+  (function () {
+    var video = document.querySelector(".attract video");
+    var source = video.querySelector("source");
+    var screen = video.parentElement;
+    var started = false;
+    function noVideo() {
+      if (started) return; started = true;
+      screen.classList.add("no-video");
+      var frames = screen.querySelectorAll(".attract-loop img");
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      var i = 0;
+      setInterval(function () {
+        frames[i].classList.remove("on");
+        i = (i + 1) % frames.length;
+        frames[i].classList.add("on");
+      }, 2800);
+    }
+    source.addEventListener("error", noVideo);
+    video.addEventListener("error", noVideo);
+  })();
+  (function () {
+    var sheet = document.getElementById("wiring-sheet");
+    var img = sheet.querySelector("img");
+    function missing() { sheet.classList.add("is-missing"); }
+    img.addEventListener("error", missing);
+    if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) { img.loading = "eager"; }
+  })();
+</script>
+</body>
+</html>

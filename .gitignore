@@ -8,3 +8,10 @@ release/
 __pycache__/
 *.gen.ts
 *.gen.bin
+
+# Remotion explainer
+video/node_modules/
+video/out/
+
+# Design tool working files
+.impeccable/
