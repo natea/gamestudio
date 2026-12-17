@@ -155,6 +155,7 @@ export class Studio {
     const listed = core.listProjects(this.settings.projects).find((one) => basename(one.root) === id);
     if (!listed) throw new core.StudioError("There is no project with that name.");
     core.installSkills(listed.root, this.options.resources);
+    core.refreshInstructions(listed.root, this.options.resources);
     const project = new OpenProject(listed.root, {
       runner: this.options.runner,
       checks: this.options.checks ?? realChecks,

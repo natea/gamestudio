@@ -2,8 +2,10 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { get, type ProjectState, post, type StudioState } from "./api.ts";
 import { Assets } from "./assets.tsx";
+import { AttachButton, Chips, MessageFiles, pasted, useAttachments, useDrop } from "./attach.tsx";
 import { Problem, time, useAction } from "./bits.tsx";
 import { Home } from "./home.tsx";
+import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
 import { HostStatus, Settings } from "./setup.tsx";
 
@@ -176,30 +178,39 @@ function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) 
   const { work, messages } = state;
   const { busy, error, run } = useAction();
   const [text, setText] = useState("");
+  const attachments = useAttachments(state.id);
+  const drop = useDrop(attachments);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [messages.length, work?.log.length]);
   const send = (event: Event) => {
     event.preventDefault();
-    if (!text.trim() || work) return;
+    if ((!text.trim() && !attachments.files.length) || work || attachments.waiting) return;
     void run(async () => {
-      await post(`projects/${state.id}/ask`, { text });
+      await post(`projects/${state.id}/ask`, { text, files: attachments.files });
       setText("");
+      attachments.clear();
       refresh();
     });
   };
   return (
-    <aside class="chat">
+    <aside class={drop.dragging ? "chat dragging" : "chat"} {...drop.handlers}>
+      {drop.dragging && (
+        <div class="drop" aria-hidden="true">
+          Drop files to attach them
+        </div>
+      )}
       <header>
         <h1>{state.info.name}</h1>
         <p>{state.info.dimension === "3D" ? "3D, with three.js" : "2D, with Phaser"}</p>
       </header>
       <div class="messages" ref={list} aria-live="polite">
         {messages.map((message) => (
-          <p key={message.at + message.text.length} class={message.from}>
-            {message.text}
-          </p>
+          <div key={message.at + message.text.length} class={`message ${message.from}`}>
+            {message.text && (message.from === "user" ? <p>{message.text}</p> : <Markdown text={message.text} />)}
+            {message.files?.length ? <MessageFiles project={state.id} files={message.files} /> : null}
+          </div>
         ))}
         {work && (
           <div class="work" data-test="work">
@@ -238,13 +249,22 @@ function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) 
           aria-label="What to change"
           placeholder={work ? "You can write the next change while this one is made." : "What should change?"}
           onInput={(event) => setText(event.currentTarget.value)}
+          onPaste={(event) => pasted(event, attachments)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.isComposing) send(event);
           }}
         />
-        <button type="submit" class="main" disabled={busy || work !== null || !text.trim()}>
-          Send
-        </button>
+        <Chips attachments={attachments} />
+        <div class="row send">
+          <AttachButton attachments={attachments} />
+          <button
+            type="submit"
+            class="main"
+            disabled={busy || work !== null || attachments.waiting || (!text.trim() && !attachments.files.length)}
+          >
+            Send
+          </button>
+        </div>
       </form>
     </aside>
   );

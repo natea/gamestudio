@@ -305,9 +305,111 @@ input[type="checkbox"] {
   flex-direction: column;
   gap: 0.9rem;
 }
-.messages > p {
+.messages .message > p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.messages .message > :is(p, ul, ol, pre) + :is(p, ul, ol, pre) {
+  margin-top: 0.6rem;
+}
+.messages .message :is(ul, ol) {
+  margin: 0;
+  padding-left: 1.3rem;
+}
+.messages .message ul {
+  list-style: disc;
+}
+.messages .message ol {
+  list-style: decimal;
+}
+.messages .message li + li {
+  margin-top: 0.3rem;
+}
+.messages .message code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.88em;
+  background: var(--ground);
+  border-radius: 4px;
+  padding: 0.05rem 0.3rem;
+}
+.messages .message pre {
+  overflow-x: auto;
+  background: var(--ground);
+  border-radius: 6px;
+  padding: 0.5rem 0.7rem;
+}
+.messages .message pre code {
+  background: none;
+  padding: 0;
+}
+.messages .files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+.messages .files img {
+  max-width: 9rem;
+  max-height: 7rem;
+  border-radius: 6px;
+  display: block;
+}
+.messages .files audio {
+  max-width: 100%;
+}
+.chat {
+  position: relative;
+}
+.chat .drop {
+  position: absolute;
+  inset: 0.5rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--soft);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ground) 85%, transparent);
+  pointer-events: none;
+  font-weight: 600;
+}
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.chips li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.2rem 0.3rem 0.2rem 0.4rem;
+  font-size: 0.85rem;
+}
+.chips img {
+  width: 1.8rem;
+  height: 1.8rem;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.chips .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 12rem;
+}
+.chips .state {
+  color: var(--soft);
+}
+.chips .failed {
+  background: var(--warn-ground);
+}
+.row.send {
+  justify-content: space-between;
 }
 .messages .user {
   align-self: flex-end;
@@ -665,4 +767,9 @@ dialog h3 {
   .choices button {
     grid-column: 1 / -1;
   }
+}
+form.inline.dragging {
+  outline: 2px dashed var(--soft);
+  outline-offset: 4px;
+  border-radius: 8px;
 }

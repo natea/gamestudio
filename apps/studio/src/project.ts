@@ -1,4 +1,4 @@
-import { cpSync, existsSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type AgentEvent, type AgentRunner, type Checks, type Limits, runRequest } from "@studio/agent-runner";
 import * as core from "@studio/core";
@@ -8,7 +8,29 @@ export interface Message {
   from: "user" | "studio" | "problem";
   text: string;
   at: string;
+  /** Files the user attached, kept in `.studio/attachments`. */
+  files?: Attachment[];
 }
+
+/** A new asset version the agent asked for, waiting for the user. */
+export interface Proposal {
+  note: string;
+  /** Attachment ids. */
+  references: string[];
+  at: string;
+}
+
+const PICTURE = /\.(png|jpe?g|webp)$/i;
+
+export interface Attachment {
+  id: string;
+  name: string;
+}
+
+/** Most bytes for one attached file, and most files with one message. */
+export const ATTACH_BYTES = 25 * 1048576;
+export const ATTACH_COUNT = 10;
+const ATTACHMENT_ID = /^[a-z0-9]{12}-[A-Za-z0-9._-]{1,120}$/;
 
 interface Conversation {
   session?: string;
@@ -69,8 +91,8 @@ export class OpenProject {
     return join(this.root, ".studio", "preview");
   }
 
-  private say(from: Message["from"], text: string) {
-    this.talk.messages.push({ from, text, at: new Date().toISOString() });
+  private say(from: Message["from"], text: string, files?: Attachment[]) {
+    this.talk.messages.push({ from, text, at: new Date().toISOString(), ...(files?.length ? { files } : {}) });
     core.writeJson(this.talkPath, this.talk);
   }
 
@@ -124,13 +146,48 @@ export class OpenProject {
     this.say("problem", "The studio closed while it was changing the game, so that change was undone. Ask again to retry it.");
   }
 
-  async ask(text: string) {
-    if (!text.trim()) throw new core.StudioError("Write what you want to change.");
+  private get attachmentFolder() {
+    return join(this.root, ".studio", "attachments");
+  }
+
+  /** Keep a file the user attached to a message. It stays outside the game, so it never ships. */
+  attach(name: string, data: Uint8Array): Attachment {
+    if (!data.length) throw new core.StudioError("That file is empty.");
+    if (data.length > ATTACH_BYTES) throw new core.StudioError(`That file is larger than ${ATTACH_BYTES / 1048576} MB.`);
+    const clean =
+      basename(name)
+        .replace(/[^A-Za-z0-9._-]+/g, "-")
+        .replace(/^[.-]+/, "")
+        .slice(-120) || "file";
+    const id = `${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}-${clean}`;
+    mkdirSync(this.attachmentFolder, { recursive: true });
+    writeFileSync(join(this.attachmentFolder, id), data);
+    return { id, name: basename(name).slice(0, 200) || clean };
+  }
+
+  attachment(id: string): string | null {
+    const path = join(this.attachmentFolder, id);
+    return ATTACHMENT_ID.test(id) && existsSync(path) ? path : null;
+  }
+
+  /** The attachments a message names. Refused before anything is sent when one is missing. */
+  attachments(files: Attachment[]): Attachment[] {
+    if (files.length > ATTACH_COUNT) throw new core.StudioError(`Attach at most ${ATTACH_COUNT} files to one message.`);
+    for (const file of files)
+      if (!this.attachment(file.id)) throw new core.StudioError(`${file.name} is no longer attached. Add it again.`);
+    return files.map((file) => ({ id: file.id, name: String(file.name).slice(0, 200) }));
+  }
+
+  async ask(text: string, files: Attachment[] = []) {
+    const attached = this.attachments(files);
+    if (!text.trim() && !attached.length) throw new core.StudioError("Write what you want to change.");
     if (this.work) throw new core.StudioError("The game is being changed right now. Wait for that to finish, or stop it.");
     const status = await this.tools.runner.detect();
     if (!status.ready) throw new core.StudioError(status.reason);
-    this.say("user", text.trim());
-    await this.change(text.trim(), text.trim());
+    const said = text.trim();
+    this.say("user", said, attached);
+    const label = said || `Attached ${attached.map((file) => file.name).join(", ")}`;
+    await this.change(attached.length ? `${said}\n\n${describeAttachments(attached)}` : said, label);
   }
 
   private async change(request: string, label: string) {
@@ -158,6 +215,7 @@ export class OpenProject {
         this.show();
         this.say("studio", result.summary || "Done.");
         this.makeNew();
+        if (result.redo?.length) await this.redo(result.redo);
       } else if (result.outcome === "stopped") this.say("studio", "Stopped. The game is back to the last version that worked.");
       else
         this.say(
@@ -173,6 +231,89 @@ export class OpenProject {
    * Start making the assets that are still placeholders and were never asked for, unless the user approves each one.
    * An asset that was tried before, or that needs a license condition confirmed, waits for the user.
    */
+  private get proposalPath() {
+    return join(this.root, ".studio", "proposals.json");
+  }
+
+  /** New versions the agent asked for, waiting for the user's approval. */
+  private proposals(): Record<string, Proposal> {
+    return existsSync(this.proposalPath) ? (core.readJson(this.proposalPath) as Record<string, Proposal>) : {};
+  }
+
+  private propose(id: string, proposal: Proposal | null) {
+    const all = this.proposals();
+    if (proposal) all[id] = proposal;
+    else delete all[id];
+    core.writeJson(this.proposalPath, all);
+  }
+
+  /** Pictures the user attached to this game, as references for a render job. */
+  private references(ids: string[]): core.StyleReference[] {
+    return ids.map((id) => {
+      const path = this.attachment(id);
+      if (!path || !PICTURE.test(id)) throw new core.StudioError("A reference must be a PNG, JPEG or WebP picture you attached.");
+      return { name: id, data: readFileSync(path) };
+    });
+  }
+
+  /** Carry out the agent's requests for new versions of existing assets. Requests that can't be done are reported. */
+  private async redo(requests: core.RedoRequest[]) {
+    const auto = this.tools.makeAssets?.() === true && this.tools.provider() !== null;
+    for (const request of requests) {
+      const asset = core.loadManifest(this.root).assets.find((one) => one.id === request.id);
+      const refused = !asset
+        ? `there is no asset called ${request.id}`
+        : this.assets.active.some((job) => job.asset === request.id)
+          ? `${request.id} is already being made`
+          : (() => {
+              const foreign = request.references.find((path) => {
+                const id = path.replace(/^\.?\/?\.studio\/attachments\//, "");
+                return id === path || !this.attachment(id) || !PICTURE.test(id);
+              });
+              return foreign ? `${foreign} is not a picture the user attached` : "";
+            })();
+      if (refused) {
+        this.say("problem", `The coding agent asked for a new version of ${request.id}, but ${refused}, so nothing was made.`);
+        continue;
+      }
+      try {
+        if (request.description && request.description !== asset!.description)
+          await this.edit(`Changed the description of ${request.id}`, () =>
+            core.planAssets(this.root, [{ ...asset!, description: request.description! }]),
+          );
+        const references = request.references.map((path) => path.replace(/^\.?\/?\.studio\/attachments\//, ""));
+        if (auto) {
+          this.assets.approve([request.id], request.note, this.references(references));
+          this.say("studio", `Making a new version of ${request.id}: ${request.note}`);
+        } else {
+          this.propose(request.id, { note: request.note, references, at: new Date().toISOString() });
+          this.say("studio", `A new version of ${request.id} is waiting for your approval on the Assets tab: ${request.note}`);
+        }
+      } catch (error) {
+        this.say("problem", error instanceof Error ? error.message : String(error));
+      }
+    }
+  }
+
+  /**
+   * Start jobs the user approved on the Assets tab. A new version the agent proposed brings its note and references,
+   * unless the user wrote their own.
+   */
+  generate(ids: string[], note?: string, references: string[] = []) {
+    const proposals = this.proposals();
+    const own = this.references(references);
+    for (const id of ids) {
+      const proposed = proposals[id];
+      const useProposal = proposed && !note?.trim() && !references.length;
+      this.assets.approve(
+        [id],
+        useProposal ? proposed.note : note,
+        useProposal ? this.references(proposed.references.filter((one) => this.attachment(one))) : own,
+      );
+      if (proposed) this.propose(id, null);
+    }
+  }
+
   private makeNew() {
     if (!this.tools.makeAssets?.() || !this.tools.provider()) return;
     const info = core.openProject(this.root);
@@ -340,6 +481,7 @@ export class OpenProject {
     const info = core.openProject(this.root);
     const manifest = core.loadManifest(this.root);
     const jobs = this.assets.list();
+    const proposals = this.proposals();
     const released = join(this.releaseFolder, "index.html");
     return {
       id: this.id,
@@ -357,6 +499,7 @@ export class OpenProject {
         ...asset,
         problem: core.unsupported(asset),
         needs: core.modelsFor(asset.type, info).blockedBy,
+        proposal: proposals[asset.id] ?? null,
         job: jobs.filter((job) => job.asset === asset.id).at(-1) ?? null,
       })),
       problems: core.releaseProblems(manifest.assets, info),
@@ -370,4 +513,13 @@ export class OpenProject {
     this.stop();
     this.server.stop();
   }
+}
+
+/** Tells the agent where the attached files are and how to use them. */
+function describeAttachments(files: Attachment[]): string {
+  const list = files.map((file) => `- .studio/attachments/${file.id} (${file.name})`).join("\n");
+  return `The user attached ${files.length === 1 ? "this file" : "these files"} to the request above:
+${list}
+
+Open each one before you change anything. Look at pictures with your file reading tool. They are feedback and references, such as a screenshot of a problem or an example of a look, not part of the game. Never edit or move them. If the user wants one of them used as an asset in the game, say they can choose "Use my own file" for that asset on the Assets tab.`;
 }

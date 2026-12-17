@@ -171,3 +171,48 @@ export function importPlan(root: string): string[] {
   saveManifest(root, manifest);
   return [];
 }
+
+/** The coding agent's request for a new version of an asset that already exists. */
+export interface RedoRequest {
+  id: string;
+  note: string;
+  description?: string;
+  /** Project-relative paths of pictures the user attached. */
+  references: string[];
+}
+
+/**
+ * Reads assets/redo.json. A file the agent got wrong is left for it to fix, with what is wrong.
+ * A good one is removed, so the same request is never carried out twice.
+ */
+export function takeRedoRequests(root: string): { requests: RedoRequest[]; problems: string[] } {
+  const path = join(root, "assets", "redo.json");
+  if (!existsSync(path)) return { requests: [], problems: [] };
+  let list: unknown;
+  try {
+    list = readJson(path);
+  } catch {
+    return { requests: [], problems: ["assets/redo.json is not valid JSON."] };
+  }
+  if (!Array.isArray(list)) return { requests: [], problems: ["assets/redo.json must be a list."] };
+  const problems = list.flatMap((item: Partial<RedoRequest> | null) =>
+    typeof item?.id === "string" &&
+    typeof item.note === "string" &&
+    item.note.trim() &&
+    (item.description === undefined || (typeof item.description === "string" && item.description.trim())) &&
+    (item.references === undefined || (Array.isArray(item.references) && item.references.every((one) => typeof one === "string")))
+      ? []
+      : [`assets/redo.json: ${JSON.stringify(item)?.slice(0, 120)} needs an id and a note, and references must be a list of paths.`],
+  );
+  if (problems.length) return { requests: [], problems };
+  rmSync(path);
+  return {
+    requests: (list as RedoRequest[]).map(({ id, note, description, references }) => ({
+      id,
+      note: note.trim(),
+      ...(description ? { description: description.trim() } : {}),
+      references: references ?? [],
+    })),
+    problems: [],
+  };
+}

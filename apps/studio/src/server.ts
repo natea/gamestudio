@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import * as core from "@studio/core";
+import type { Attachment } from "./project.ts";
 import type { Studio } from "./studio.ts";
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Game Studio</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>`;
@@ -59,7 +60,7 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   const done = (value: unknown = {}) => Response.json(value);
   const get = request.method === "GET";
   if (!get && request.method !== "POST") return Response.json({ error: "Not allowed." }, { status: 405 });
-  const upload = parts[2] === "upload";
+  const upload = parts[2] === "upload" || parts[2] === "attach";
   const body = get || upload ? {} : ((await request.json().catch(() => ({}))) as Record<string, unknown>);
   const text = (name: string) => String(body[name] ?? "").trim();
 
@@ -97,7 +98,14 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   const action = parts[2];
   if (get) {
     if (!action) return done(await project.state());
-    const path = action === "file" ? project.file(parts[3]!, Number(parts[4])) : action === "kept" ? project.keptFile(parts[3]!) : null;
+    const path =
+      action === "file"
+        ? project.file(parts[3]!, Number(parts[4]))
+        : action === "kept"
+          ? project.keptFile(parts[3]!)
+          : action === "attachment"
+            ? project.attachment(parts[3]!)
+            : null;
     // Never shown as a page, whatever the file contains.
     return path
       ? new Response(Bun.file(path), { headers: { "content-type": "application/octet-stream" } })
@@ -105,10 +113,16 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   }
   const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
   switch (action) {
-    case "ask":
+    case "ask": {
+      // Checked here, so a missing file is reported to the page instead of the terminal.
+      const files = project.attachments(Array.isArray(body.files) ? (body.files as Attachment[]) : []);
+      if (!text("text") && !files.length) throw new core.StudioError("Write what you want to change.");
       // The answer can take many minutes, so the page follows it through the project's state.
-      void project.ask(text("text")).catch((error) => console.error(error));
+      void project.ask(text("text"), files).catch((error) => console.error(error));
       return done();
+    }
+    case "attach":
+      return done(project.attach(url.searchParams.get("name") ?? "file", await request.bytes()));
     case "stop":
       project.stop();
       return done();
@@ -143,7 +157,7 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
       await project.edit(`Removed ${text("id")}`, () => core.removeAsset(project.root, text("id")));
       return done();
     case "generate":
-      project.assets.approve(ids, text("note"));
+      project.generate(ids, text("note"), Array.isArray(body.references) ? body.references.map(String) : []);
       return done();
     case "cancel":
       await project.assets.cancel(text("job"));

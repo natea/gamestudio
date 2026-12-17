@@ -75,7 +75,7 @@ export class AssetService {
   }
 
   /** Start generating assets the user approved. */
-  approve(ids: string[], note?: string): JobRecord[] {
+  approve(ids: string[], note?: string, references: StyleReference[] = []): JobRecord[] {
     if (!this.provider()) throw new StudioError("Connect a WanGP computer before generating assets.");
     const manifest = loadManifest(this.root);
     const running = new Set(this.active.map((job) => job.asset));
@@ -97,7 +97,7 @@ export class AssetService {
         models: [],
         seen: 0,
       };
-      const built = buildRequest(job.id, asset, openProject(this.root), job.note, this.style());
+      const built = buildRequest(job.id, asset, openProject(this.root), job.note, this.style(), references);
       this.request.set(job.id, built);
       // The exact request is kept, so sending it again after a restart can't differ.
       writeJson(this.requestPath(job.id), built);

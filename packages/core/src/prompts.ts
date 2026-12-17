@@ -34,7 +34,7 @@ const ASK: Record<AssetType, (asset: Asset) => string> = {
  */
 const PLAIN = 'For the picture, use gen_image with the template "Z Image Turbo". If it fails, stop and say why. Never use a FLUX model.';
 const STYLED =
-  'For the picture, use edit_image with the template "Qwen Edit 2511 lighx2v 4 steps" and the style reference as its input picture. If it fails, stop and say why. Never use a FLUX model.';
+  'For the picture, use edit_image with the template "Qwen Edit 2511 lighx2v 4 steps" and the attached pictures as its input pictures. If it fails, stop and say why. Never use a FLUX model.';
 
 const seconds = (asset: Asset, usual: number) => Math.min(usual, asset.limits.maxSeconds ?? usual);
 
@@ -66,12 +66,21 @@ export interface StyleReference {
 }
 
 /** The full request for one asset. Throws when no model may be used for it yet. */
-export function buildRequest(jobId: string, asset: Asset, project: ProjectInfo, note?: string, style?: StyleReference): RenderRequest {
+export function buildRequest(
+  jobId: string,
+  asset: Asset,
+  project: ProjectInfo,
+  note?: string,
+  style?: StyleReference,
+  references: StyleReference[] = [],
+): RenderRequest {
   const no = unsupported(asset);
   if (no) throw new StudioError(no);
   const { names, blockedBy } = modelsFor(asset.type, project);
   if (!names.length) throw new StudioError(blockedBy[0]!.reason);
   const visual = VISUAL.includes(asset.type);
+  // Only pictures can be references, and only for pictures.
+  const shown = visual ? references.slice(0, 3) : [];
   const lines = [
     `For the game "${project.name}", make: ${asset.description}`,
     `It is used as: ${asset.purpose}.`,
@@ -80,10 +89,13 @@ export function buildRequest(jobId: string, asset: Asset, project: ProjectInfo, 
     style && visual
       ? "Match the colors, line work and level of detail of the attached style reference. Its subject must not appear anywhere in the new picture unless it is asked for above."
       : "",
+    shown.length
+      ? `The user attached ${shown.length === 1 ? "a reference picture" : `${shown.length} reference pictures`} showing what they want. Take from ${shown.length === 1 ? "it" : "them"} only what the change above asks for, and keep the subject and framing described above.`
+      : "",
   ];
   const instructions = [
     `Use only these models: ${names.join(", ")}. If one is missing, stop and say so instead of using another.`,
-    visual ? (style ? STYLED : PLAIN) : "",
+    visual ? (style || shown.length ? STYLED : PLAIN) : "",
     asset.type === "model" ? 'Use the 3D template "Studio TRELLIS.2 + TRELLIS.2 Texture". Never use SUPRA-Tex.' : "",
     asset.type === "sprite" ? "Do not remove the background yourself; that happens afterwards." : "",
     "Work without asking questions. Make exactly one result and accept the first that is complete.",
@@ -96,6 +108,9 @@ export function buildRequest(jobId: string, asset: Asset, project: ProjectInfo, 
     instructions: instructions.filter(Boolean).join("\n"),
     expect: EXPECT[asset.type],
     finish: FINISH[asset.type](asset),
-    media: style && visual ? [{ name: style.name, title: "style reference", data: Buffer.from(style.data).toString("base64") }] : [],
+    media: [
+      ...(style && visual ? [{ name: style.name, title: "style reference", data: Buffer.from(style.data).toString("base64") }] : []),
+      ...shown.map((one, at) => ({ name: one.name, title: `reference ${at + 1}`, data: Buffer.from(one.data).toString("base64") })),
+    ],
   };
 }

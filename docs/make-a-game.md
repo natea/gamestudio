@@ -32,6 +32,10 @@ The Play tab runs the newest version. Click the game before you use the keyboard
 
 Type a change in **What should change?** and choose **Send**. One clear change at a time works best, such as "make the owl slower in the first ten seconds" or "the fox looks washed out in the light, keep it orange". The answer on the left says what changed and how it was checked. You can write the next change while one is being made.
 
+To show what you mean, add files to the message: paste a screenshot into the box, drop files anywhere on the conversation, or choose **Attach**. Up to 10 files of at most 25 MB each go with one message. Pictures show as thumbnails, sounds as players, and anything else as a download. Claude Code can open each file. Attached files stay in the game's `.studio` folder, so they are never part of a release.
+
+To change an asset from the conversation, say which one and attach a picture of what you want, such as "give the fox a scarf like this one". Claude Code asks the studio for a new version with your note and picture as a reference. It is made at once, or, with **Ask before making art and sound** on, it waits on the Assets tab as a proposed version until you approve it.
+
 ## 4. Make the art and sound
 
 ![The Assets tab, with a picture and two versions of the fox sprite](images/make-a-game/assets.png)
@@ -43,7 +47,7 @@ On the Assets tab:
 1. When a change is ready and WanGP is connected, the studio starts making the new assets by itself. WanGP picks a model it is allowed to use for your plan, makes each asset on your graphics card, and the game uses it once it passes its test. To approve each asset first, for example when generation costs money, turn on **Ask before making art and sound** in Settings. Then untick anything you don't want made yet and choose **Make N assets**.
 2. If a model needs you to confirm something before you can sell what it makes, the asset says so. Confirm each line, or choose a different way to make it.
 3. Each asset keeps every version. Under one, you can:
-   - **Make again**, with a note such as "with rusty edges".
+   - **Make again**, with a note such as "with rusty edges". For pictures, sprites and textures you can also add a reference picture: paste it, drop it on the form, or choose **Add a reference picture**.
    - **Edit** its description.
    - **Use my own file**, for art you made or that is CC0.
    - **Back to placeholder**.

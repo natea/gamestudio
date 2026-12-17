@@ -1,4 +1,13 @@
-import { discardAttempt, importPlan, keepOutsideEdits, protectRecords, StudioError, saveCheckpoint } from "@studio/core";
+import {
+  discardAttempt,
+  importPlan,
+  keepOutsideEdits,
+  protectRecords,
+  type RedoRequest,
+  StudioError,
+  saveCheckpoint,
+  takeRedoRequests,
+} from "@studio/core";
 import type { AgentEvent, AgentRunner } from "./runner.ts";
 
 export interface Checks {
@@ -33,6 +42,8 @@ export interface RequestResult {
   problems: string[];
   checkpoint?: string;
   session?: string;
+  /** New versions of existing assets the agent asked for. Only set when the request is ready. */
+  redo?: RedoRequest[];
 }
 
 /** Request, build, play, repair. Ends on a new passing checkpoint or back on the last one, never in between. */
@@ -48,6 +59,7 @@ export async function runRequest(options: RequestOptions): Promise<RequestResult
   let prompt = options.request;
   let problems: string[] = [];
   let summary = "";
+  const redo: RedoRequest[] = [];
   try {
     for (let attempt = 0; attempt <= limits.repairs; attempt++) {
       onEvent({ kind: "stage", text: attempt ? `Fixing what the test found (${attempt} of ${limits.repairs})` : "Building" });
@@ -63,7 +75,9 @@ export async function runRequest(options: RequestOptions): Promise<RequestResult
       summary = result.summary || summary;
       await protectRecords(root);
       onEvent({ kind: "stage", text: "Testing" });
-      problems = importPlan(root);
+      const asked = takeRedoRequests(root);
+      redo.push(...asked.requests);
+      problems = [...importPlan(root), ...asked.problems];
       if (!problems.length) {
         const built = await checks.build(root, signal);
         signal.throwIfAborted();
@@ -72,7 +86,7 @@ export async function runRequest(options: RequestOptions): Promise<RequestResult
       signal.throwIfAborted();
       if (!problems.length) {
         const checkpoint = await saveCheckpoint(root, options.label);
-        return { outcome: "ready", summary, problems, checkpoint, session };
+        return { outcome: "ready", summary, problems, checkpoint, session, redo };
       }
       prompt = `The game failed its check. Find the cause of each problem and fix it. Do not weaken the playtest hook to make it pass.\n\n${problems.map((problem) => `- ${problem}`).join("\n")}`;
     }

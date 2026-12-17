@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type AssetState, fileUrl, type ProjectState, post, upload } from "./api.ts";
+import { AttachButton, Chips, pasted, useAttachments, useDrop } from "./attach.tsx";
 import { Problem, time, useAction } from "./bits.tsx";
 import { showModel } from "./model.ts";
 
@@ -23,6 +24,19 @@ const KIND: Record<string, string> = {
 };
 const SOUND = ["music", "sfx", "voice"];
 const ACTIVE = ["queued", "running", "disconnected"];
+
+/**
+ * What still needs the user or the graphics card comes first: assets being made, then those waiting to be made,
+ * then those that need attention, then the ones already in the game. The game's own order is kept within each group.
+ */
+function inOrder(assets: AssetState[]): AssetState[] {
+  const rank = (asset: AssetState) =>
+    ACTIVE.includes(asset.job?.state ?? "") ? 0 : asset.proposal ? 1 : asset.current ? 3 : asset.problem || asset.needs.length ? 2 : 1;
+  return assets
+    .map((asset, at) => ({ asset, at }))
+    .sort((a, b) => rank(a.asset) - rank(b.asset) || a.at - b.at)
+    .map(({ asset }) => asset);
+}
 const STATE: Record<string, string> = {
   queued: "Queued",
   running: "Being made",
@@ -98,12 +112,20 @@ export function Assets({
   const { busy, error, run } = useAction();
   const base = `projects/${state.id}`;
   const open = state.assets.filter(
-    (asset) => !asset.current && !asset.problem && !asset.needs.length && !ACTIVE.includes(asset.job?.state ?? ""),
+    (asset) => (asset.proposal || (!asset.current && !asset.problem)) && !asset.needs.length && !ACTIVE.includes(asset.job?.state ?? ""),
   );
   const chosen = open.filter((asset) => !left.includes(asset.id)).map((asset) => asset.id);
   const held = state.assets.filter((asset) => !asset.current && (asset.problem || asset.needs.length)).length;
+  const proposed = open.filter((asset) => asset.proposal).length;
+  const placeholders = open.length - proposed;
   const summary = open.length
-    ? `${open.length} still ${open.length === 1 ? "uses" : "use"} a placeholder.${askFirst ? " Nothing is made until you approve it." : ""}`
+    ? [
+        placeholders ? `${placeholders} still ${placeholders === 1 ? "uses" : "use"} a placeholder.` : "",
+        proposed ? `${proposed} new ${proposed === 1 ? "version is" : "versions are"} proposed.` : "",
+        askFirst ? "Nothing is made until you approve it." : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
     : held
       ? `${held} ${held === 1 ? "needs" : "need"} your attention below.`
       : "Nothing is waiting for your approval.";
@@ -140,7 +162,7 @@ export function Assets({
       </header>
       <Problem text={error} />
       <ul>
-        {state.assets.map((asset) => (
+        {inOrder(state.assets).map((asset) => (
           <AssetRow
             key={asset.id}
             asset={asset}
@@ -197,6 +219,8 @@ function AssetRow(props: {
   const [mode, setMode] = useState<"" | "redo" | "edit" | "own">("");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const references = useAttachments(state.id, /\.(png|jpe?g|webp)$/i);
+  const drop = useDrop(references);
   const { busy: acting, error, run } = useAction();
   // Only one thing changes the game at a time.
   const busy = acting || state.work !== null;
@@ -214,7 +238,13 @@ function AssetRow(props: {
   };
   const send = (event: Event) => {
     event.preventDefault();
-    if (mode === "redo") void act("generate", { ids: [asset.id], note: text });
+    if (mode === "redo")
+      void run(async () => {
+        await post(`${base}/generate`, { ids: [asset.id], note: text, references: references.files.map((one) => one.id) });
+        references.clear();
+        refresh();
+        setMode("");
+      });
     if (mode === "edit") void act("plan", { id: asset.id, type: asset.type, purpose: asset.purpose, description: text });
     if (mode === "own" && file)
       void run(async () => {
@@ -228,6 +258,7 @@ function AssetRow(props: {
   );
   const unique = conditions.filter((one, at) => conditions.findIndex((other) => other.model === one.model && other.id === one.id) === at);
   const styled = state.info.style?.asset === asset.id;
+  const pictures = ["image", "sprite", "texture"].includes(asset.type);
   return (
     <li class="asset" data-asset={asset.id}>
       <header>
@@ -242,6 +273,13 @@ function AssetRow(props: {
         {job && job.state !== "ready" && <span class={`tag ${job.state}`}>{STATE[job.state]}</span>}
       </header>
       {asset.problem && <p class="note warn">{asset.problem}</p>}
+      {asset.proposal && (
+        <p class="note" data-test="proposal">
+          The coding agent proposes a new version: {asset.proposal.note}
+          {asset.proposal.references.length > 0 &&
+            ` (with ${asset.proposal.references.length} reference ${asset.proposal.references.length === 1 ? "picture" : "pictures"})`}
+        </p>
+      )}
       {active && job && (
         <div class="progress">
           <progress value={job.percent ?? undefined} max={100} aria-label={`Progress of ${asset.id}`} />
@@ -350,7 +388,11 @@ function AssetRow(props: {
         </button>
       </div>
       {mode && (
-        <form class="inline" onSubmit={send}>
+        <form
+          class={drop.dragging && mode === "redo" ? "inline dragging" : "inline"}
+          onSubmit={send}
+          {...(mode === "redo" ? drop.handlers : {})}
+        >
           {mode === "own" && (
             <input type="file" required aria-label="File" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
           )}
@@ -365,9 +407,16 @@ function AssetRow(props: {
               required={mode !== "redo"}
               placeholder={mode === "redo" ? "with rusty edges" : mode === "own" ? "I made it, or CC0" : ""}
               onInput={(event) => setText(event.currentTarget.value)}
+              onPaste={pictures && mode === "redo" ? (event) => pasted(event, references) : undefined}
             />
           </label>
-          <button type="submit" class="main" disabled={busy}>
+          {mode === "redo" && pictures && (
+            <>
+              <Chips attachments={references} />
+              <AttachButton attachments={references} label="Add a reference picture" accept="image/png,image/jpeg,image/webp" />
+            </>
+          )}
+          <button type="submit" class="main" disabled={busy || (mode === "redo" && references.waiting)}>
             {mode === "redo" ? "Make again" : mode === "edit" ? "Save" : "Add file"}
           </button>
         </form>

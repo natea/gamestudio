@@ -28,3 +28,16 @@ The game loads every asset by id and works before any of them exist, using place
 ## The playtest hook
 
 `window.__studio.state()` in `src/main.ts` returns a small plain object that shows what the game is doing. Keep it working and include the player's position and the game's phase. Pressing the keys in `window.__studio.keys` must change the state. The game must also start, or be startable, with those keys.
+
+## Attached files
+
+The user can attach files to a request: screenshots, reference pictures, sounds and more. The request lists each one under `.studio/attachments/`. Open every attached file before you change anything, and look at pictures with your file reading tool. They are feedback, not part of the game: never edit, move or load them from the game. If the user wants one used as an asset, tell them to choose "Use my own file" for that asset on the Assets tab.
+
+## Asking for a new version of an asset
+
+When the user wants an asset that already exists to look or sound different, don't change the code to hide the problem. Ask Game Studio for a new version by writing `assets/redo.json`:
+  `[{ "id": "fox", "note": "A deeper orange coat, with the markings still clear", "references": [".studio/attachments/<file>"] }]`
+- `id` is an asset that already exists. `note` says what to change, in a sentence the picture or sound maker can act on.
+- Add `"description"` with the full new description when the asset itself should change for good, not just this version.
+- `references` is optional: pictures the user attached that show what they want. Use only files listed with the request.
+- Game Studio reads the file after your change passes its test, then deletes it. The new version replaces the old one in the game only after it passes its own test.

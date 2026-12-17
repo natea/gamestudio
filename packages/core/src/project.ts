@@ -140,6 +140,24 @@ export function installSkills(root: string, resources: Resources) {
   writeFileSync(join(root, ".claude", ".gitignore"), "*\n");
 }
 
+/** Sections of the game instructions that Game Studio owns. Games made before a section existed get it when they open. */
+const STUDIO_SECTIONS = ["## Attached files", "## Asking for a new version of an asset"];
+
+export function refreshInstructions(root: string, resources: Resources) {
+  const path = join(root, "CLAUDE.md");
+  if (!existsSync(path)) return;
+  const template = readFileSync(join(resources.templates, "common", "CLAUDE.md"), "utf8");
+  let text = readFileSync(path, "utf8");
+  for (const heading of STUDIO_SECTIONS) {
+    if (text.includes(heading)) continue;
+    const start = template.indexOf(heading);
+    if (start < 0) continue;
+    const next = template.indexOf("\n## ", start + heading.length);
+    text = `${text.trimEnd()}\n\n${template.slice(start, next < 0 ? undefined : next).trim()}\n`;
+  }
+  if (text !== readFileSync(path, "utf8")) writeFileSync(path, text);
+}
+
 export function listProjects(parent: string): { root: string; info: ProjectInfo }[] {
   if (!existsSync(parent)) return [];
   return readdirSync(parent, { withFileTypes: true })
