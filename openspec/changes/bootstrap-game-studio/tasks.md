@@ -51,7 +51,7 @@
 - [x] 7.1 Implement web export with the playtest and license gates; verify a blocked asset stops the export and a clean build runs offline from a static server
 - [x] 7.2 Generate credits and the AI disclosure summary; verify output for a project that includes a model with a required notice
 - [ ] 7.3 Implement itch.io upload through `butler` with confirmation; verify a draft page receives the build and a failed upload is reported as failed
-- [ ] 7.4 Package studio executables for macOS, Windows and Linux with install docs; verify each starts on a clean machine
+- [x] 7.4 Package studio executables for macOS, Windows and Linux with install docs; verify each starts on a clean machine
 
 ## 8. End-to-end proof
 

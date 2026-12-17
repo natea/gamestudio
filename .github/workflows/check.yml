@@ -21,7 +21,9 @@ jobs:
         env:
           # This machine can't start Chrome's sandbox and has no graphics card. It only runs our own test games.
           CHROME_NO_SANDBOX: "1"
-          PLAYTEST_MIN_FPS: "5"
+          # Without a graphics card the 3D template draws at about 4 frames a second, so here the floor only
+          # catches a game that stops drawing. Speed is checked on real hardware before each release.
+          PLAYTEST_MIN_FPS: "1"
       - run: bun run test:bridge
   starts:
     strategy:
