@@ -6,7 +6,7 @@ A coding agent on your computer writes the game: Claude Code, Codex, OpenCode, G
 
 [![Watch the 69-second explainer](site/media/explainer-poster.jpg)](site/media/explainer.mp4)
 
-**[Watch the explainer video](site/media/explainer.mp4)** · **[Landing page](site/index.html)** (open `site/index.html` in a browser, or serve the `site` folder)
+**[Watch the explainer video](site/media/explainer.mp4)** · **[Landing page](https://natea.github.io/gamestudio/)**
 
 To use it, read [docs/install.md](docs/install.md), then [docs/make-a-game.md](docs/make-a-game.md).
 
