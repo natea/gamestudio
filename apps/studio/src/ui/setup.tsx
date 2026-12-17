@@ -125,6 +125,28 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
         <Problem text={error} />
         <p class="note">Games are saved in {state.folder}</p>
       </section>
+      <section class="stack">
+        <h3>Art and sound</h3>
+        <label class="check">
+          <input
+            type="checkbox"
+            data-test="ask-before-making"
+            checked={state.limits.askBeforeMaking}
+            onChange={(event) => {
+              const askBeforeMaking = event.currentTarget.checked;
+              void run(async () => {
+                await post("limits", { ...state.limits, askBeforeMaking });
+                refresh();
+              });
+            }}
+          />
+          Ask before making art and sound
+        </label>
+        <p class="note">
+          Turn this on when each asset costs money, for example with a paid generation service. When it is off, the studio makes a game's
+          new assets as soon as each change is ready.
+        </p>
+      </section>
       <section class="stack" id="about">
         <h3>About</h3>
         <p>

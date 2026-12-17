@@ -10,6 +10,8 @@ export interface Settings {
   hostSkipped?: boolean;
   repairs: number;
   minutes: number;
+  /** Wait for the user to approve each asset, for example when every job costs money. Off by default. */
+  askBeforeMaking?: boolean;
   itch?: Record<string, string>;
 }
 

@@ -124,11 +124,12 @@ export class Studio {
     await this.connect();
   }
 
-  setLimits(input: { repairs?: number; minutes?: number }) {
+  setLimits(input: { repairs?: number; minutes?: number; askBeforeMaking?: boolean }) {
     const within = (value: unknown, least: number, most: number, usual: number) =>
       Number.isFinite(Number(value)) ? Math.min(most, Math.max(least, Number(value))) : usual;
     this.settings.repairs = Math.round(within(input.repairs, 0, 10, this.settings.repairs));
     this.settings.minutes = within(input.minutes, 1, 240, this.settings.minutes);
+    if (typeof input.askBeforeMaking === "boolean") this.settings.askBeforeMaking = input.askBeforeMaking;
     this.options.home.save(this.settings);
   }
 
@@ -159,6 +160,7 @@ export class Studio {
       checks: this.options.checks ?? realChecks,
       provider: () => this.provider,
       limits: () => ({ repairs: this.settings.repairs, minutes: this.settings.minutes }),
+      makeAssets: () => this.settings.askBeforeMaking !== true,
       butler: this.options.butler,
     });
     this.open.set(id, project);
@@ -168,13 +170,13 @@ export class Studio {
   }
 
   state() {
-    const { host, hostSkipped, repairs, minutes, projects, itch } = this.settings;
+    const { host, hostSkipped, repairs, minutes, askBeforeMaking, projects, itch } = this.settings;
     return {
       agent: this.agent,
       browser: findChrome() !== null,
       host: host ? { ...host, health: this.health, note: this.note } : null,
       hostSkipped: hostSkipped === true,
-      limits: { repairs, minutes },
+      limits: { repairs, minutes, askBeforeMaking: askBeforeMaking === true },
       itch: itch ?? {},
       folder: projects,
       projects: core.listProjects(projects).map(({ root, info }) => ({

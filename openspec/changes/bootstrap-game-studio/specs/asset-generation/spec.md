@@ -7,10 +7,14 @@ Gets game-ready art, 3D models, music, sound effects and voices from Deepy Prime
 ## ADDED Requirements
 
 ### Requirement: Plan assets before generating
-The system SHALL list the assets a game needs, each with its type, purpose and technical limits, and let the user edit the list before any job starts.
+The system SHALL list the assets a game needs, each with its type, purpose and technical limits, and let the user edit the list. By default it SHALL start making new assets when a change is ready. A setting SHALL make it wait for the user to approve each asset instead.
 
-#### Scenario: Review the list
-- **WHEN** a first playable version is ready
+#### Scenario: Make new assets by default
+- **WHEN** a change is ready, a render host is connected and the game lists assets that were never made or tried
+- **THEN** the system starts a job for each of them, except those that need a license condition confirmed
+
+#### Scenario: Approve each asset first
+- **WHEN** the user has turned on "Ask before making art and sound"
 - **THEN** the system shows the proposed assets and starts no jobs until the user approves some or all of them
 
 ### Requirement: Generate supported asset types

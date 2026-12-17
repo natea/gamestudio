@@ -4,7 +4,7 @@ Describe a game, play it a few minutes later, then give it real art and sound fr
 
 A coding agent on your computer (Claude Code) writes the game with Phaser or three.js. [WanGP](https://github.com/deepbeepmeep/Wan2GP) and its Deepy Prime assistant make the pictures, 3D models, music and voices, on hardware you run. The studio tests every version in a browser, keeps each one, and blocks a release that contains files you may not sell.
 
-To use it, read [docs/install.md](docs/install.md).
+To use it, read [docs/install.md](docs/install.md), then [docs/make-a-game.md](docs/make-a-game.md).
 
 ## Work on it
 

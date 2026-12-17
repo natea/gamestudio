@@ -1,0 +1,73 @@
+# Make a game
+
+This guide walks through one game from idea to itch.io. The screenshots show Glowberry, the first game made this way. Install the studio first with [install.md](install.md).
+
+Two tools do the work:
+
+- **Claude Code** writes the game in Phaser (2D) or three.js (3D). It runs on your computer with your own account. Each game gets the guides from [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) in its `.claude/skills` folder, such as game feel, cameras and audio design.
+- **WanGP with Deepy Prime** makes the pictures, sprites, 3D models, music and sounds on your graphics card. It never writes code.
+
+## 1. Start the studio
+
+From the program you downloaded, run `./game-studio`. From the source code, run `bun run studio` in the repository. Your browser opens the studio.
+
+The dot at the top right says whether WanGP is connected. You can make a whole game without it; the art and sound stay placeholders until you connect it.
+
+## 2. Describe the game
+
+![The home page, with a game description typed in](images/make-a-game/home.png)
+
+Write what the game is about in a sentence or two: who you play, what you do, and what makes it hard. Then choose:
+
+- **Look:** 2D with Phaser, 3D with three.js, or let the studio decide from your description.
+- **Plan:** *Sell it* or *Never sell it*. Selling allows fewer AI models, because some licenses forbid commercial use. You can change this later on the Release tab.
+
+Choose **Make the game**. Claude Code builds the first version, plays it in a hidden Chrome window to check that it starts and responds to the keys, and repairs it if it doesn't. This takes a few minutes. The game is saved in `~/Games/<name>`.
+
+## 3. Play it and ask for changes
+
+![The game on the Play tab, with the conversation on the left](images/make-a-game/play.png)
+
+The Play tab runs the newest version. Click the game before you use the keyboard. **Restart** starts it over, and **Full screen** fills the screen.
+
+Type a change in **What should change?** and choose **Send**. One clear change at a time works best, such as "make the owl slower in the first ten seconds" or "the fox looks washed out in the light, keep it orange". The answer on the left says what changed and how it was checked. You can write the next change while one is being made.
+
+## 4. Make the art and sound
+
+![The Assets tab, with a picture and two versions of the fox sprite](images/make-a-game/assets.png)
+
+As Claude Code writes the game, it lists every picture, sprite, model, music track and sound the game needs, all described in one style. Until they are made, the game shows labelled placeholder blocks.
+
+On the Assets tab:
+
+1. When a change is ready and WanGP is connected, the studio starts making the new assets by itself. WanGP picks a model it is allowed to use for your plan, makes each asset on your graphics card, and the game uses it once it passes its test. To approve each asset first, for example when generation costs money, turn on **Ask before making art and sound** in Settings. Then untick anything you don't want made yet and choose **Make N assets**.
+2. If a model needs you to confirm something before you can sell what it makes, the asset says so. Confirm each line, or choose a different way to make it.
+3. Each asset keeps every version. Under one, you can:
+   - **Make again**, with a note such as "with rusty edges".
+   - **Edit** its description.
+   - **Use my own file**, for art you made or that is CC0.
+   - **Back to placeholder**.
+   - **Make others match this**, so pictures, sprites and textures made after it copy its colors and detail.
+
+   The version marked **In the game** is the one the game uses.
+
+## 5. Go back if something breaks
+
+![The History tab, with one entry per change](images/make-a-game/history.png)
+
+Every change and every new asset is saved as a version. **Go back to this** returns the game and its assets to that point. Nothing in the list is deleted, so you can come forward again.
+
+## 6. Release it
+
+![The Release tab: web build, AI disclosure and itch.io upload](images/make-a-game/release.png)
+
+1. **Make the release.** The studio plays the finished build once more and checks the license of every asset against your plan. It refuses if any file is not allowed. The build goes in `~/Games/<name>/release` and runs on any web host.
+2. **AI disclosure.** itch.io asks what was made with AI. Copy these answers into the AI disclosure section of the game's edit page on itch.io.
+3. **Upload to itch.io.** Create the game's page on itch.io first, with its kind set to HTML. Then enter `username/game` and a version, and choose **Upload…**. The studio asks before it sends anything, and it uses [butler](https://itch.io/docs/butler/installing.html), which must be signed in. A new page stays a draft until you publish it on itch.io.
+
+## Tips
+
+- Put the rules that make it tense into the description. Glowberry's "Carrying berries makes the fox glow, so greed makes it easier to see" became its main risk-and-reward rule.
+- Ask for one change, then play it. Stacked requests are harder to check and to undo.
+- Make the main character and the background first, turn on **Make others match this** on one of them, then make the rest.
+- Before you sell a game, play a full round yourself and ask a few people who didn't make it to try it.

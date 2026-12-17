@@ -116,7 +116,13 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
             {tab === "Assets" && (
               <>
                 {studio.host && !studio.host.health?.ready && <HostStatus state={studio} />}
-                <Assets state={state} hostReady={studio.host !== null} refresh={refresh} connect={connect} />
+                <Assets
+                  state={state}
+                  hostReady={studio.host !== null}
+                  askFirst={studio.limits.askBeforeMaking}
+                  refresh={refresh}
+                  connect={connect}
+                />
               </>
             )}
             {tab === "History" && <History state={state} refresh={refresh} />}

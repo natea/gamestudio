@@ -20,6 +20,8 @@ export interface Tools {
   checks: Checks;
   provider: () => core.RenderProvider | null;
   limits: () => Limits;
+  /** Start making new assets without waiting for approval. */
+  makeAssets?: () => boolean;
   butler?: string;
 }
 
@@ -155,12 +157,39 @@ export class OpenProject {
       if (result.outcome === "ready") {
         this.show();
         this.say("studio", result.summary || "Done.");
+        this.makeNew();
       } else if (result.outcome === "stopped") this.say("studio", "Stopped. The game is back to the last version that worked.");
       else
         this.say(
           "problem",
           `This change didn't work out, so the game is back to the last version that did.\n\n${result.problems.join("\n")}`,
         );
+    } catch (error) {
+      this.say("problem", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /**
+   * Start making the assets that are still placeholders and were never asked for, unless the user approves each one.
+   * An asset that was tried before, or that needs a license condition confirmed, waits for the user.
+   */
+  private makeNew() {
+    if (!this.tools.makeAssets?.() || !this.tools.provider()) return;
+    const info = core.openProject(this.root);
+    const tried = new Set(this.assets.list().map((job) => job.asset));
+    const ids = core
+      .loadManifest(this.root)
+      .assets.filter(
+        (asset) => !asset.current && !tried.has(asset.id) && !core.unsupported(asset) && !core.modelsFor(asset.type, info).blockedBy.length,
+      )
+      .map((asset) => asset.id);
+    if (!ids.length) return;
+    try {
+      this.assets.approve(ids);
+      this.say(
+        "studio",
+        `Making ${ids.length} ${ids.length === 1 ? "asset" : "assets"}: ${ids.join(", ")}. Each one enters the game when it is ready.`,
+      );
     } catch (error) {
       this.say("problem", error instanceof Error ? error.message : String(error));
     }

@@ -32,6 +32,10 @@ Games are saved in the `Games` folder in your home folder. Settings are in `.gam
 
 If WanGP runs on another computer, use HTTPS, an SSH tunnel or a private network such as Tailscale, and set a password in WanGP. Your password is saved in your system's keychain, never in a game.
 
+## Make a game
+
+See [make-a-game.md](make-a-game.md) for the steps from an idea to a release.
+
 ## Publish to itch.io
 
 Install [butler](https://itch.io/docs/butler/installing.html), run `butler login` once, and create the game's page on itch.io. The studio's Release tab does the rest, and asks before every upload.

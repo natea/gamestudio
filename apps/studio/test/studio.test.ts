@@ -95,6 +95,38 @@ test("a new user without a render host reaches a playable game, changes it and s
   expect(user.errors).toEqual([]);
 }, 240000);
 
+test("by default a new game's assets are made as soon as it is ready, except those that need the user", async () => {
+  const { agent, provider, studio, call, folder } = await fixture();
+  provider.steps = 1;
+  await studio.setHost({ address: "http://127.0.0.1:7860" });
+  agent.next = ({ root }) => writePlan(root);
+  const { id } = (await (await call("/api/projects", { description: "A fox collects glowing berries" })).json()) as { id: string };
+  const root = join(folder, "Games", id);
+  const project = await studio.project(id);
+  for (let i = 0; i < 300 && !existsSync(join(root, ".studio", "jobs.json")); i++) await Bun.sleep(100);
+  // The sound effect needs license conditions confirmed, so it waits for the user.
+  expect(
+    project.assets
+      .list()
+      .map((job) => job.asset)
+      .sort(),
+  ).toEqual(["hero", "theme"]);
+  for (let i = 0; i < 600 && loadManifest(root).assets.filter((asset) => asset.current).length < 2; i++) await Bun.sleep(100);
+  expect(
+    loadManifest(root)
+      .assets.filter((asset) => asset.current)
+      .map((asset) => asset.id)
+      .sort(),
+  ).toEqual(["hero", "theme"]);
+
+  // The next change does not ask again for assets that were already made or tried.
+  for (let i = 0; i < 300 && (await project.state()).work; i++) await Bun.sleep(100);
+  const jobs = project.assets.list().length;
+  agent.next = ({ root }) => edit(root, "src/main.ts", (text) => `${text}\n// faster\n`);
+  await project.ask("Make the fox faster");
+  expect(project.assets.list().length).toBe(jobs);
+}, 120000);
+
 test("assets are approved, followed, compared, redone, held back and released", async () => {
   const made = await fixture();
   const { server, agent, provider, folder, studio } = made;
@@ -102,6 +134,15 @@ test("assets are approved, followed, compared, redone, held back and released", 
   await studio.setHost({ address: "http://127.0.0.1:7860" });
   agent.next = ({ root }) => writePlan(root);
   const user = await browse(server.url);
+
+  // The user asks to approve each asset, as with a paid service, from the settings.
+  await user.click("Settings and about");
+  await user.page.evaluate(`document.querySelector('[data-test=ask-before-making]').click()`);
+  await user.until("the setting saved", `document.querySelector('[data-test=ask-before-making]').checked`);
+  expect(studio.settings.askBeforeMaking).toBe(true);
+  await user.click("Close", "dialog");
+  await user.until("the settings to close", `!document.querySelector('dialog[open]')`);
+
   await user.fill("#description", "A fox collects glowing berries in a forest");
   await user.click("Make the game");
   await user.see("The game is ready to play.", 90);
@@ -196,6 +237,7 @@ test("a held back file enters the game when a new license list clears its model"
   const one = await fixture();
   one.agent.next = ({ root }) => writePlan(root);
   await one.studio.setHost({ address: "http://127.0.0.1:7860" });
+  one.studio.setLimits({ askBeforeMaking: true });
   one.provider.models = [{ role: "generation", model: "a_new_model" }];
   const { id } = (await (await one.call("/api/projects", { description: "A fox in a forest" })).json()) as { id: string };
   const project = await one.studio.project(id);

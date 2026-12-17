@@ -83,11 +83,14 @@ function Media({ path, type, format, label }: { path: string; type: string; form
 export function Assets({
   state,
   hostReady,
+  askFirst,
   refresh,
   connect,
 }: {
   state: ProjectState;
   hostReady: boolean;
+  /** The user approves each asset before it is made. */
+  askFirst: boolean;
   refresh: () => void;
   connect: () => void;
 }) {
@@ -100,7 +103,7 @@ export function Assets({
   const chosen = open.filter((asset) => !left.includes(asset.id)).map((asset) => asset.id);
   const held = state.assets.filter((asset) => !asset.current && (asset.problem || asset.needs.length)).length;
   const summary = open.length
-    ? `${open.length} still ${open.length === 1 ? "uses" : "use"} a placeholder. Nothing is made until you approve it.`
+    ? `${open.length} still ${open.length === 1 ? "uses" : "use"} a placeholder.${askFirst ? " Nothing is made until you approve it." : ""}`
     : held
       ? `${held} ${held === 1 ? "needs" : "need"} your attention below.`
       : "Nothing is waiting for your approval.";
