@@ -296,6 +296,12 @@ a:hover { text-decoration-thickness: 0.14em; }
 .wiring .sheet.is-missing .missing { display: block; }
 .parts { list-style: none; padding: 0; margin: 1.6rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.1rem clamp(1.2rem, 3vw, 2.4rem); }
 .parts li { padding-top: 1rem; border-top: 2px solid rgba(205,215,255,0.35); }
+.swap { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; max-width: 1000px; margin: clamp(2.5rem, 5vw, 4rem) auto 0; }
+.swap .sheet { margin: 0; padding: clamp(0.5rem, 1.5vw, 1rem); background: #f4f2ee; }
+.swap .sheet img { width: 100%; height: auto; border-radius: 3px; display: block; }
+.swap h3 { font-family: var(--display); font-weight: 400; font-size: clamp(1.5rem, 1rem + 1.6vw, 2.2rem); line-height: 1.05; margin: 0 0 1rem; }
+.swap p { color: var(--on-blue-soft); max-width: 52ch; margin: 0 0 1rem; }
+@media (max-width: 720px) { .swap { grid-template-columns: 1fr; } .swap .sheet { max-width: 22rem; } }
 .parts b { display: block; font: 600 1.15rem/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.25rem; }
 .parts span { color: var(--on-blue-soft); }
 
@@ -525,6 +531,14 @@ footer p { margin: 0; max-width: 70ch; }
           <a href="media/architecture.png"><img src="media/architecture.png" width="1600" height="1508" loading="lazy" alt="Architecture diagram. On your computer: Game Studio, with its playtest, versions, license check and release steps, sends changes to the coding agent (Claude Code, Codex, OpenCode, Gemini CLI or Grok Build), which writes Phaser or three.js games guided by awesome-gamedev-agent-skills. On your network: an NVIDIA DGX Spark runs WanGP with Deepy Prime through the studio_bridge plugin, making images, cutouts, 3D models, music, sound effects and voices with models you can sell with. Releases upload to itch.io after you agree."></a>
           <p class="missing">Diagram coming soon</p>
         </figure>
+        <div class="swap">
+          <figure class="sheet settings-shot"><img src="media/studio/settings.webp" width="569" height="874" loading="lazy" alt="The studio's Settings page. Under Coding agent, Claude Code, Codex, OpenCode, Gemini CLI and Grok Build are each listed as ready with their version, and Claude Code is chosen. Under WanGP, a green box says: Ready. WanGP 21.33 on NVIDIA GB10."></figure>
+          <div>
+            <h3>Swap the parts</h3>
+            <p>Pick the coding agent on the Settings page. All five are checked and shown with their version, and you can switch at any time. Earlier versions stay in History.</p>
+            <p>WanGP doesn't have to run on the computer you work on. Give the studio its address, and it makes your art and sound on the graphics card down the hall, or across town over a private network such as Tailscale.</p>
+          </div>
+        </div>
       </div>
     </section>
 

@@ -18,7 +18,11 @@ To use it, read [docs/install.md](docs/install.md), then [docs/make-a-game.md](d
 | **3. Make the art and sound** | **4. Go back to any version** |
 | ![The Assets tab, with pictures made by WanGP](docs/images/make-a-game/assets.png) | ![The History tab, listing every version](docs/images/make-a-game/history.png) |
 
-The whole walk-through is in [docs/make-a-game.md](docs/make-a-game.md).
+<img src="docs/images/make-a-game/settings.png" alt="Settings: five coding agents, all ready, and WanGP ready on an NVIDIA GB10" width="320" align="right">
+
+**Bring your own parts.** On the Settings page you pick the coding agent: Claude Code, Codex, OpenCode, Gemini CLI or Grok Build. WanGP can run on another computer, such as a DGX Spark down the hall or across town over Tailscale. The studio only needs its address.
+
+The whole walk-through is in [docs/make-a-game.md](docs/make-a-game.md).<br clear="right">
 
 ![How Game Studio, the coding agent, gamedev-skills and WanGP on a DGX Spark fit together](docs/media/architecture.png)
 
