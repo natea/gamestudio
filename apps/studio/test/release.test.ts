@@ -115,7 +115,13 @@ test("itch.io gets the build only as named, and a refusal is never called publis
   });
   expect(readFileSync(join(base, "args"), "utf8").trim()).toBe(`push ${target} me/fox:html5 --userversion 1.0.0`);
   script('echo "itch.io API error: invalid game" >&2; exit 1');
-  expect(core.publishToItch(target, "me/fox", "1.0.1", butler)).rejects.toThrow("invalid game");
+  expect(core.publishToItch(target, "me/fox", "1.0.1", butler)).rejects.toThrow("itch.io/game/new");
+  await Bun.sleep(50);
+  // butler's own words when nobody has signed in, from butler 15.
+  script(
+    'echo "Please set BUTLER_API_KEY to your API key." >&2; echo "No credentials and stdin is not a terminal - terminating." >&2; exit 1',
+  );
+  expect(core.publishToItch(target, "me/fox", "1.0.1", butler)).rejects.toThrow("Run butler login in a terminal");
   expect(core.publishToItch(target, "--help", "1.0.1", butler)).rejects.toThrow("username/game");
   expect(core.publishToItch(target, "me/fox", "--x y", butler)).rejects.toThrow("version");
   expect(core.publishToItch(target, "me/fox", "1.0.1", join(base, "nothing"))).rejects.toThrow("butler");

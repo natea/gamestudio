@@ -97,6 +97,69 @@ export function HostStatus({ state }: { state: StudioState }) {
   );
 }
 
+type AgentChoiceProps = { state: StudioState; refresh: () => void };
+
+/** Every supported coding agent, whether it is ready, and how to fix it when it isn't. */
+export function AgentChoice({ state, refresh }: AgentChoiceProps) {
+  const { busy, error, run } = useAction();
+  const choose = (agent: string) =>
+    void run(async () => {
+      await post("agent", { agent });
+      refresh();
+    });
+  return (
+    <div class="stack" data-test="agents">
+      <ul class="agents">
+        {state.agents.map((agent) => {
+          const { status } = agent;
+          return (
+            <li key={agent.id} class={agent.chosen ? "chosen" : ""}>
+              <label class="check">
+                <input
+                  type="radio"
+                  name="agent"
+                  value={agent.id}
+                  checked={agent.chosen}
+                  disabled={busy}
+                  onChange={() => choose(agent.id)}
+                  data-test={`agent-${agent.id}`}
+                />
+                <strong>{agent.name}</strong>
+                <span class={`badge ${status?.ready ? "good" : ""}`}>
+                  {!status ? "Checking…" : status.ready ? `Ready, ${status.version}` : status.version ? "Not signed in" : "Not installed"}
+                </span>
+              </label>
+              {status && !status.ready && <p class="note">{status.reason.split(" Game Studio can also use")[0]}</p>}
+              {status?.ready && agent.old && (
+                <p class="note warn">This version is older than the one Game Studio was tested with. Update it if a request fails.</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p class="note">
+        The chosen agent builds and changes every game, on your own account, and runs commands in the game's folder. Claude Code is the one
+        Game Studio is tested with most. Switching starts a new conversation for each game; earlier versions stay in History.
+      </p>
+      <Problem text={error} />
+      <div class="row">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await post("agent");
+              refresh();
+            })
+          }
+        >
+          {busy ? "Checking…" : "Check again"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Settings({ state, refresh, close }: { state: StudioState; refresh: () => void; close: () => void }) {
   const { error, run } = useAction();
   const save = (name: "repairs" | "minutes") => (event: { currentTarget: HTMLInputElement }) => {
@@ -108,6 +171,10 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
   };
   return (
     <Dialog title="Settings" close={close}>
+      <section>
+        <h3>Coding agent</h3>
+        <AgentChoice state={state} refresh={refresh} />
+      </section>
       <section>
         <h3>WanGP</h3>
         <HostForm state={state} refresh={refresh} />
@@ -150,8 +217,8 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
       <section class="stack" id="about">
         <h3>About</h3>
         <p>
-          Game Studio builds games with the coding agent on your computer, using your own account. It is open source under the Apache 2.0
-          license.
+          Game Studio builds games with a coding agent on your computer (Claude Code, Codex, OpenCode, Gemini CLI or Grok Build), using your
+          own account. It is open source under the Apache 2.0 license.
         </p>
         <p>
           Pictures, 3D models and sounds are made by{" "}

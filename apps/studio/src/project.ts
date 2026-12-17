@@ -1,6 +1,6 @@
 import { cpSync, existsSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { type AgentEvent, type AgentRunner, type Checks, type Limits, runRequest } from "@studio/agent-runner";
+import { type AgentEvent, type AgentId, type AgentRunner, type Checks, type Limits, runRequest } from "@studio/agent-runner";
 import * as core from "@studio/core";
 import { type GameServer, serveGame } from "@studio/playtest";
 
@@ -11,12 +11,17 @@ export interface Message {
 }
 
 interface Conversation {
+  /** The agent the session belongs to. Missing in conversations from before agents could be chosen, which were Claude Code's. */
+  agent?: AgentId;
   session?: string;
   messages: Message[];
 }
 
 export interface Tools {
-  runner: AgentRunner;
+  /** The chosen coding agent, asked again for every request. */
+  agent: () => { id: AgentId; name: string; runner: AgentRunner };
+  /** Write the instructions and skills every agent reads, undoing any change an agent made to them. */
+  guidance?: () => void;
   checks: Checks;
   provider: () => core.RenderProvider | null;
   limits: () => Limits;
@@ -127,14 +132,22 @@ export class OpenProject {
   async ask(text: string) {
     if (!text.trim()) throw new core.StudioError("Write what you want to change.");
     if (this.work) throw new core.StudioError("The game is being changed right now. Wait for that to finish, or stop it.");
-    const status = await this.tools.runner.detect();
+    const status = await this.tools.agent().runner.detect();
     if (!status.ready) throw new core.StudioError(status.reason);
     this.say("user", text.trim());
     await this.change(text.trim(), text.trim());
   }
 
   private async change(request: string, label: string) {
+    const agent = this.tools.agent();
+    // Another agent can't continue this one's conversation. The game itself holds everything that matters.
+    if ((this.talk.agent ?? "claude") !== agent.id && this.talk.session) {
+      this.talk.session = undefined;
+      this.say("studio", `${agent.name} takes over from here, in a new conversation. Every earlier version is still in History.`);
+    }
+    this.talk.agent = agent.id;
     try {
+      this.tools.guidance?.();
       const result = await this.exclusive("request", "Starting", async (signal) => {
         core.writeJson(this.workPath, { label });
         try {
@@ -142,7 +155,7 @@ export class OpenProject {
             root: this.root,
             request,
             label,
-            runner: this.tools.runner,
+            runner: agent.runner,
             checks: this.tools.checks,
             limits: this.tools.limits(),
             session: this.talk.session,

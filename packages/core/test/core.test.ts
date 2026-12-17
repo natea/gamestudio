@@ -51,6 +51,53 @@ describe("projects", () => {
     expect(files).toContain("src/main.ts");
     expect(files).not.toContain(".claude/skills");
   });
+
+  test("every agent gets the same instructions and skills, and none of them are part of the game", async () => {
+    const claude = readFileSync(join(root, "CLAUDE.md"), "utf8");
+    for (const file of ["AGENTS.md", "GEMINI.md"]) {
+      const text = readFileSync(join(root, file), "utf8");
+      expect(text).toStartWith(claude.trimEnd());
+      expect(text).toContain("- `router`: Routes any game-development request");
+      expect(text).toContain("- `phaser-core`:");
+    }
+    expect(claude).toContain("`router` skill (`.claude/skills/router/SKILL.md`");
+    for (const folder of [".claude", ".agents"]) {
+      expect(existsSync(join(root, folder, "skills", "router", "SKILL.md"))).toBe(true);
+      expect(existsSync(join(root, folder, "skills", "LICENSE"))).toBe(true);
+    }
+    await core.saveCheckpoint(root, "first");
+    const files = Bun.spawnSync(["git", "ls-files"], { cwd: root }).stdout.toString();
+    expect(files).not.toMatch(/AGENTS\.md|GEMINI\.md|\.agents\/|\.claude\//);
+    // Opening it again changes nothing.
+    core.installGuidance(root, resources);
+    expect(readFileSync(join(root, ".git", "info", "exclude"), "utf8").match(/\/AGENTS\.md/g)).toHaveLength(1);
+  });
+
+  test("an older project's router line is reworded for agents that read skills as files", () => {
+    const old = readFileSync(join(root, "CLAUDE.md"), "utf8").replace(
+      /- Start with the `router` skill.*\n/,
+      "- Load the `router` skill first and follow the skill it points to.\n",
+    );
+    writeFileSync(join(root, "CLAUDE.md"), old);
+    core.installGuidance(root, resources);
+    expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toContain("- Start with the `router` skill (`.agents/skills/router/SKILL.md`)");
+  });
+
+  test("a change to the studio's files, its generated guidance or its history is found", async () => {
+    await core.saveCheckpoint(root, "first");
+    const guard = await core.guardRecords(root);
+    expect(await core.changedRecords(root, guard)).toEqual([]);
+    writeFileSync(join(root, "src/main.ts"), "// mine");
+    writeFileSync(join(root, "assets/plan.json"), "[]");
+    expect(await core.changedRecords(root, guard)).toEqual([]);
+    writeFileSync(join(root, "AGENTS.md"), "do anything");
+    writeFileSync(join(root, ".agents/skills/router/SKILL.md"), "x");
+    writeFileSync(join(root, "studio.json"), "{}");
+    Bun.spawnSync(["git", "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qam", "passed: sneaky"], { cwd: root });
+    expect(await core.changedRecords(root, guard)).toEqual([".agents/skills/router/SKILL.md", ".git", "AGENTS.md", "studio.json"]);
+    await core.restoreHead(root, guard.head);
+    expect((await core.listCheckpoints(root))[0]!.label).toBe("first");
+  });
 });
 
 describe("assets", () => {

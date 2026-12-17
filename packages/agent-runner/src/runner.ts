@@ -1,4 +1,7 @@
+import type { AgentId } from "./agents.ts";
+
 export interface AgentStatus {
+  id: AgentId;
   ready: boolean;
   /** What to do when it is not ready. */
   reason: string;

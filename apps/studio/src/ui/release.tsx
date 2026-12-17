@@ -51,9 +51,20 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
   const [sent, setSent] = useState<{ channel: string; version: string; link: string } | null>(null);
   const base = `projects/${state.id}`;
   const selling = state.info.intent === "commercial";
+  // The game's itch.io page, once it has been uploaded there.
+  const uploaded = studio.itch[state.id];
+  const page = sent?.link ?? (uploaded ? `https://${uploaded.split("/")[0]}.itch.io/${uploaded.split("/")[1]}` : "");
   return (
     <div class="page">
       <h2>Release</h2>
+      {page && (
+        <p class="note good itch-page" data-test="itch-page">
+          On itch.io:{" "}
+          <a href={page} target="_blank" rel="noopener noreferrer">
+            {page}
+          </a>
+        </p>
+      )}
       <label>
         Plan for this game
         <select
@@ -117,6 +128,18 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
       {state.release && (
         <section class="stack">
           <h3>Upload to itch.io</h3>
+          <p>
+            Uploads go through butler, itch.io's upload tool. Once, before your first upload, install it from{" "}
+            <a href="https://itch.io/docs/butler/installing.html" target="_blank" rel="noopener noreferrer">
+              itch.io/docs/butler
+            </a>{" "}
+            and run <code>butler login</code> in a terminal. The game's page must exist first: create it at{" "}
+            <a href="https://itch.io/game/new" target="_blank" rel="noopener noreferrer">
+              itch.io/game/new
+            </a>{" "}
+            as an HTML project, and save it as a draft until you're ready. The upload sends the game itself. The page's text, pictures,
+            price and AI disclosure are filled in on itch.io.
+          </p>
           <form
             class="stack"
             onSubmit={(event) => {
@@ -178,9 +201,11 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
                   Not yet
                 </button>
               </div>
+              {/* Shown inside the box, next to the button that caused it, so it can't be missed below the fold. */}
+              <Problem text={send.error} />
             </div>
           )}
-          <Problem text={send.error} />
+          {!asking && <Problem text={send.error} />}
           {sent && (
             <p class="note good">
               Version {sent.version} is on the {sent.channel} channel:{" "}

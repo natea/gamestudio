@@ -1,4 +1,5 @@
 import type Phaser from "phaser";
+import { showLoading } from "./loading";
 import { loadSound } from "./sound";
 
 export type Used =
@@ -13,21 +14,27 @@ type Index = Record<string, { file: string | null }>;
 export async function loadAssets(scene: Phaser.Scene, used: Record<string, Used>) {
   const response = await fetch("./assets/index.json");
   const index: Index = response.ok ? await response.json() : {};
+  const loading = showLoading(Object.keys(used).length);
   await Promise.all(
-    Object.entries(used).map(async ([id, asset]) => {
-      const file = index[id]?.file;
-      const url = file ? `./assets/${file}` : null;
-      if (!("width" in asset)) return url ? loadSound(id, url) : undefined;
-      if (scene.textures.exists(id)) return;
-      const canvas = document.createElement("canvas");
-      canvas.width = asset.width;
-      canvas.height = asset.height;
-      const picture = url ? await loadPicture(url) : null;
-      if (picture) draw(canvas, picture, asset.type === "sprite");
-      else placeholder(canvas, id, asset.color ?? colorOf(id), asset.type);
-      scene.textures.addCanvas(id, canvas);
-    }),
+    Object.entries(used).map(async ([id, asset]) =>
+      loading.track(
+        (async () => {
+          const file = index[id]?.file;
+          const url = file ? `./assets/${file}` : null;
+          if (!("width" in asset)) return url ? loadSound(id, url) : undefined;
+          if (scene.textures.exists(id)) return;
+          const canvas = document.createElement("canvas");
+          canvas.width = asset.width;
+          canvas.height = asset.height;
+          const picture = url ? await loadPicture(url) : null;
+          if (picture) draw(canvas, picture, asset.type === "sprite");
+          else placeholder(canvas, id, asset.color ?? colorOf(id), asset.type);
+          scene.textures.addCanvas(id, canvas);
+        })(),
+      ),
+    ),
   );
+  loading.done();
 }
 
 async function loadPicture(url: string) {
