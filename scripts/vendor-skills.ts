@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 export const REPO = "https://github.com/gamedev-skills/awesome-gamedev-agent-skills";
-export const COMMIT = "70affc740b0922045f13f673e582c9605b3e7069";
+export const COMMIT = "2edd54a2af7234030770e862b155057df79988be";
 export const VENDOR = join(import.meta.dir, "..", "vendor", "gamedev-skills");
 
 /** Everything for web games. Other engines and store publishing are left out; the studio does its own publishing. */

@@ -1,6 +1,6 @@
 {
   "repo": "https://github.com/gamedev-skills/awesome-gamedev-agent-skills",
-  "commit": "70affc740b0922045f13f673e582c9605b3e7069",
+  "commit": "2edd54a2af7234030770e862b155057df79988be",
   "files": {
     "LICENSE": "6f82dcfeb95a1c0a0452180a3b16f21bf82111780018fed59d95a052b5b75f6c",
     "NOTICE": "2dcb65b1c5be24e5ba11e937f3996100f4e980d8cf8ac5b30ba1d70dae6c40f8",
@@ -26,12 +26,12 @@
     "skills/game-feel/references/feedback-recipes.md": "b58846f530e408e547d3e417458a35067c14d997d1dbb37f12957ffa8608f899",
     "skills/game-feel/SKILL.md": "74a224f05f994173f2f82097b0a5fc09a16cdba165ff5bb8033bed4af86cce6b",
     "skills/game-loop/agents/openai.yaml": "76837043667dcf31711e9244be24d350e5725e30d63b988c7ab8ff596b6d5d91",
-    "skills/game-loop/references/checkpoints.md": "f2cebde79e33679ca329ae2eef123447a578fbe8e6741d3334b5d757918de0d3",
+    "skills/game-loop/references/checkpoints.md": "b49a9bd5d54234f487b91049078519b7bb81806d510856cfb640ef5bc3e542cc",
     "skills/game-loop/references/direction.md": "f739ff0410a008faf955156cea22353905b50f20d0d75d63fa1582b313ddd93a",
     "skills/game-loop/references/playtesting.md": "04d518a403c73ae43a814d3193fe4d988c3552d97ec2a320a00af9bdf348541b",
     "skills/game-loop/references/ultra.md": "aabae71afd229999ba47b5a63ce677e5ac6269a665c75c45afc40a39401c6e15",
-    "skills/game-loop/scripts/game_loop.py": "6a11fe1d8de7b6192ef38ad8e09bb2430fd469bab3221d25a9c6f3bd70498cae",
-    "skills/game-loop/SKILL.md": "a96fe2d6eed1cc1a172409f2794266a64f8ca33bf8fce12ce20a0e5b6c803ef5",
+    "skills/game-loop/scripts/game_loop.py": "60b3342646df0fdd38df54e6aa67e166ec387926b67e705c07accafa39a9581b",
+    "skills/game-loop/SKILL.md": "b7ee7cb1f1404101b319448fbd03879bfd139d94a5727c6067f32bd62e8438e2",
     "skills/game-ui-ux/references/layout-and-flow.md": "0941758cc0939b91f53a042092d5a79d328807b98496254fab9f3ada07b671f1",
     "skills/game-ui-ux/SKILL.md": "094467853b1f376d26530e548da134835eee2cfc26d283938dc6540c2cf62260",
     "skills/game-visuals/agents/openai.yaml": "43384359035a036aad680700f18b864c5d72381382fe0a13e5eedf60152e5f92",
