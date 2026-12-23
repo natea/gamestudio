@@ -410,6 +410,17 @@ footer p { margin: 0; max-width: 70ch; }
   .marquee nav ul { gap: 0.1rem 1.1rem; }
   .models { grid-template-columns: 1fr; }
 }
+.teasers { list-style: none; margin: clamp(2rem, 4vw, 3rem) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2.5vw, 2rem); }
+.teaser a { display: grid; gap: 0.35rem; text-decoration: none; color: inherit; border-radius: 12px; }
+.teaser .bezel { display: block; padding: clamp(6px, 0.9vw, 12px); margin-bottom: 0.6rem; transition: transform 160ms ease-out; }
+.teaser .screen { display: block; aspect-ratio: 1280 / 720; }
+.teaser a:hover .bezel { transform: translateY(-3px); }
+.teaser b { font: 400 clamp(1.4rem, 1rem + 1.2vw, 2rem)/1 var(--display); }
+.teaser .meta { font: 600 0.95rem/1.3 var(--label); text-transform: uppercase; letter-spacing: 0.1em; color: var(--tmold); }
+.teaser .tag { color: var(--on-blue-soft); }
+.more { margin: clamp(1.8rem, 3.5vw, 2.6rem) 0 0; }
+@media (max-width: 860px) { .teasers { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .teaser .bezel { transition: none; } .teaser a:hover .bezel { transform: none; } }
 </style>
 </head>
 <body>
@@ -546,42 +557,28 @@ footer p { margin: 0; max-width: 70ch; }
     <section class="band deep" id="games" aria-labelledby="games-title">
       <div class="wrap">
         <h2 id="games-title">Games made with it</h2>
-        <p class="lede">Two games so far. Both are on itch.io and play in the browser.</p>
-        <div class="games">
-          <article class="game" aria-labelledby="g1">
-            <div>
-              <div class="bezel"><div class="screen wide"><img data-main src="media/glowberry/1-searchlight.jpg" width="1280" height="720" loading="lazy" alt="Glowberry: the owl's searchlight sweeps a moonlit forest clearing while the fox hides near glowing berries."></div></div>
-              <div class="thumbs" role="group" aria-label="Glowberry screenshots">
-                <button type="button" aria-pressed="true" data-src="media/glowberry/1-searchlight.jpg" data-alt="Glowberry: the owl's searchlight sweeps a moonlit forest clearing while the fox hides near glowing berries."><img src="media/glowberry/1-searchlight.jpg" alt="Searchlight" loading="lazy"></button>
-                <button type="button" aria-pressed="false" data-src="media/glowberry/2-spotted.jpg" data-alt="Glowberry: the owl spots the fox. Out of the light, get behind a tree."><img src="media/glowberry/2-spotted.jpg" alt="Spotted" loading="lazy"></button>
-                <button type="button" aria-pressed="false" data-src="media/glowberry/4-caught.jpg" data-alt="Glowberry: the owl caught you. Carry fewer at once and the owl takes longer to spot you."><img src="media/glowberry/4-caught.jpg" alt="Caught" loading="lazy"></button>
-              </div>
-            </div>
-            <div class="game-text">
-              <h3 id="g1">Glowberry</h3>
-              <p class="meta">2D stealth, made with Phaser</p>
-              <p>A fox gathers glowing berries and carries them home before dawn. An owl sweeps the forest with its gaze like a searchlight. Every berry you carry makes you glow, so greed makes you easier to see.</p>
-              <a class="play" href="https://nateaune.itch.io/glowberry"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Play on itch.io</a>
-            </div>
-          </article>
-
-          <article class="game flip" aria-labelledby="g2">
-            <div>
-              <div class="bezel"><div class="screen wide"><img data-main src="media/spellchess/1-astral-storm.jpg" width="1280" height="633" loading="lazy" alt="Spellchess: a 3D chess board lit by candles, a jade piece casting Astral Storm."></div></div>
-              <div class="thumbs" role="group" aria-label="Spellchess screenshots">
-                <button type="button" aria-pressed="true" data-src="media/spellchess/1-astral-storm.jpg" data-alt="Spellchess: a 3D chess board lit by candles, a jade piece casting Astral Storm."><img src="media/spellchess/1-astral-storm.jpg" alt="Astral Storm" loading="lazy"></button>
-                <button type="button" aria-pressed="false" data-src="media/spellchess/2-cast-rings.jpg" data-alt="Spellchess: rings on the board show where the queen can move and which red piece she can cast at."><img src="media/spellchess/2-cast-rings.jpg" alt="Cast rings" loading="lazy"></button>
-                <button type="button" aria-pressed="false" data-src="media/spellchess/3-royal-sunburst.jpg" data-alt="Spellchess: Scarlet, the sorceress, casts Royal Sunburst and shatters a shield."><img src="media/spellchess/3-royal-sunburst.jpg" alt="Royal Sunburst" loading="lazy"></button>
-              </div>
-            </div>
-            <div class="game-text">
-              <h3 id="g2">Spellchess</h3>
-              <p class="meta">3D chess against an AI sorceress</p>
-              <p>Play chess against Scarlet, a sorceress. Every capture is a spell.</p>
-              <a class="play" href="https://nateaune.itch.io/spellchess"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>Play on itch.io</a>
-            </div>
-          </article>
-        </div>
+        <p class="lede">Four games so far, all on itch.io and playable in the browser. Here are the newest.</p>
+        <ul class="teasers">
+          <li class="teaser">
+            <a href="https://nateaune.itch.io/costa-libre">
+              <span class="bezel"><span class="screen wide"><img src="media/costa-libre/1-fire-mountain.jpg" width="1280" height="720" loading="lazy" alt="A boardwalk across the beach leads to Fire Mountain, a green volcano among palm trees."></span></span>
+              <b>Costa Libre</b><span class="meta">Open 3D city</span><span class="tag">A sunny seaside city that's all yours.</span>
+            </a>
+          </li>
+          <li class="teaser">
+            <a href="https://nateaune.itch.io/portico">
+              <span class="bezel"><span class="screen wide"><img src="media/portico/1-linked-doors.jpg" width="1280" height="720" loading="lazy" alt="A blue door stands open on a white tiled wall in a puzzle room."></span></span>
+              <b>Portico</b><span class="meta">First-person puzzles</span><span class="tag">No gun, just two doors.</span>
+            </a>
+          </li>
+          <li class="teaser">
+            <a href="https://nateaune.itch.io/spellchess">
+              <span class="bezel"><span class="screen wide"><img src="media/spellchess/1-astral-storm.jpg" width="1280" height="720" loading="lazy" alt="A 3D chess board lit by candles, a jade piece casting Astral Storm."></span></span>
+              <b>Spellchess</b><span class="meta">3D chess</span><span class="tag">Every capture is a spell.</span>
+            </a>
+          </li>
+        </ul>
+        <p class="more"><a class="play" href="games.html">See all four games</a></p>
       </div>
     </section>
 
