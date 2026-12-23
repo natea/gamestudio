@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside the skill pack: how Game Studio's coding agent designs games</title>
+<meta name="description" content="How awesome-gamedev-agent-skills helps a coding agent make better games: the Game Loop playtest cycle, the router that picks skills, and where the pack sits in Game Studio.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0e1233">
+<style>
+@font-face { font-family: "Bungee"; src: url("fonts/bungee-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("fonts/barlow-latin-400-italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+:root {
+  --room: #0e1233; --laminate: #2546b8; --laminate-deep: #1c3793; --laminate-shade: #16296f;
+  --tmold: #f5c518; --marquee: #ffd84d; --marquee-hot: #fff2b0;
+  --ink: #15123a; --ink-soft: #3b3770; --soft: #6a6894; --bezel: #0a0b12;
+  --paper: #eef1f8; --paper-line: #c9d0e4; --on-blue: #ffffff; --on-blue-soft: #cdd7ff;
+  --btn-red: #ff5a4a; --btn-yellow: #f5c518; --btn-green: #3cc46a; --btn-blue: #5c9dff; --btn-white: #f2f2f2;
+  --accent: #c8331f; --accent-tint: rgba(255,90,74,0.14);
+  --display: "Bungee", "Barlow Condensed", sans-serif;
+  --body: "Barlow", system-ui, sans-serif;
+  --label: "Barlow Condensed", "Barlow", sans-serif;
+  --space: clamp(1rem, 0.6rem + 1.6vw, 1.75rem);
+  --edge: clamp(4px, 0.5vw, 7px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scrollbar-color: var(--tmold) var(--room); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--room); color: var(--on-blue); font: 400 1.0625rem/1.55 var(--body); }
+::selection { background: var(--tmold); color: var(--ink); }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--tmold); outline-offset: 3px; border-radius: 4px; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--marquee); color: var(--ink); padding: 0.6rem 1rem; z-index: 10; font-weight: 600; }
+.skip:focus { left: 1rem; top: 1rem; }
+.cabinet { max-width: 1280px; margin: 0 auto; background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0) 18%, rgba(0,0,0,0) 82%, rgba(0,0,0,0.12)), var(--laminate); border-inline: var(--edge) solid var(--tmold); box-shadow: 0 0 0 1px #000, 0 30px 80px rgba(0,0,0,0.5); }
+.marquee { background: radial-gradient(ellipse 60% 120% at 50% 50%, var(--marquee-hot), var(--marquee) 62%, #f0bf2a 100%); color: var(--ink); border-bottom: 10px solid var(--bezel); padding: clamp(0.8rem, 1.6vw, 1.3rem) var(--space) clamp(0.6rem, 1.2vw, 0.9rem); text-align: center; }
+.marquee .kicker { margin: 0; font: 600 clamp(0.9rem, 0.8rem + 0.3vw, 1.05rem)/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.12em; }
+.marquee h1 { font: 400 clamp(2rem, 0.9rem + 4.4vw, 4.2rem)/0.95 var(--display); margin: 0.2rem 0 0; }
+.marquee nav ul { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.6rem; margin: 0.6rem 0 0; padding: 0; }
+.marquee nav a { font: 600 clamp(0.95rem, 0.85rem + 0.35vw, 1.15rem)/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.08em; text-decoration: none; padding: 0.25rem 0; border-bottom: 2px solid transparent; }
+.marquee nav a:hover { border-bottom-color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .marquee { animation: power-on 900ms steps(1, end) both; }
+  @keyframes power-on { 0% { filter: brightness(0.45) saturate(0.6); } 18% { filter: none; } 26% { filter: brightness(0.55) saturate(0.7); } 40%, 100% { filter: none; } }
+}
+.band { border-top: var(--edge) solid var(--tmold); padding: clamp(3rem, 7vw, 6rem) var(--space); }
+.band.deep { background: var(--laminate-deep); }
+.band:first-of-type { border-top: 0; }
+.band h2 { font: 400 clamp(2rem, 1.1rem + 3.6vw, 4rem)/1 var(--display); margin: 0 0 1rem; }
+.lede { max-width: 60ch; color: var(--on-blue-soft); font-size: clamp(1.05rem, 0.98rem + 0.3vw, 1.2rem); margin: 0; }
+.wrap { max-width: 1120px; margin: 0 auto; }
+.sheet { background: var(--paper); color: var(--ink); border-radius: 6px; margin-top: clamp(2rem, 4vw, 3rem); padding: clamp(1.2rem, 3.4vw, 3rem); box-shadow: 0 2px 0 rgba(255,255,255,0.3) inset, 0 20px 50px rgba(0,0,0,0.45); }
+.sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.4rem 1rem; flex-wrap: wrap; border-bottom: 3px solid var(--ink); padding-bottom: 0.8rem; margin-bottom: clamp(1.2rem, 3vw, 2rem); font: 600 1rem/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.1em; }
+.sheet-head b { font: 400 clamp(1.3rem, 1rem + 1vw, 1.8rem)/1.1 var(--display); letter-spacing: 0.02em; text-transform: none; }
+.sheet p, .sheet li { max-width: 62ch; }
+figure.sheet { margin-inline: 0; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.scroll svg { display: block; width: 100%; height: auto; }
+.diagram-note { margin: 1rem 0 0; color: var(--ink-soft); font-size: 0.98rem; }
+/* SVG roles */
+svg .ring { fill: none; stroke: var(--ink-soft); stroke-width: 1.4; }
+svg .spoke { fill: none; stroke: var(--soft); stroke-width: 1.1; stroke-dasharray: 5 4; }
+svg .wire { fill: none; stroke: var(--ink-soft); stroke-width: 1.4; }
+svg .wire.accent { stroke: var(--accent); stroke-width: 1.6; }
+svg .station, svg .box { fill: #fff; stroke: var(--ink); stroke-width: 1.2; }
+svg .box.external { fill: var(--paper); stroke-dasharray: 5 4; }
+svg .box.person { fill: #fff7d1; }
+svg .station.focal, svg .box.focal { fill: #ffe9e5; stroke: var(--accent); stroke-width: 1.8; }
+svg .hub { fill: var(--ink); }
+svg .node-name { fill: var(--ink); font: 600 15px var(--body); text-anchor: middle; }
+svg .focal-name { fill: var(--accent); }
+svg .sublabel { fill: var(--ink-soft); font: 400 12.5px var(--body); text-anchor: middle; }
+svg .hub-name { fill: var(--paper); font: 400 15px var(--display); text-anchor: middle; }
+svg .hub-sub { fill: var(--paper); opacity: 0.8; font: 400 12.5px var(--body); text-anchor: middle; }
+svg .arrow-label { fill: var(--ink-soft); font: 600 12px var(--label); letter-spacing: 0.08em; text-anchor: middle; }
+svg .mask { fill: var(--paper); }
+/* Effort ladder: the Five Caps Rule (red, yellow, green, blue, white) */
+.ladder { list-style: none; margin: clamp(1.6rem, 3vw, 2.4rem) 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.8rem; }
+.ladder li { display: grid; grid-template-rows: auto auto 1fr; justify-items: center; text-align: center; gap: 0.35rem; }
+.cap { width: 4.2rem; height: 4.2rem; border-radius: 50%; display: grid; place-items: center; color: var(--ink); font: 400 1.1rem/1 var(--display); background: radial-gradient(circle at 50% 30%, rgba(255,255,255,0.55), rgba(255,255,255,0) 55%), var(--c); box-shadow: inset 0 -7px 10px rgba(0,0,0,0.38), inset 0 5px 8px rgba(255,255,255,0.45), 0 0 0 6px var(--bezel), 0 8px 10px rgba(0,0,0,0.4); margin-bottom: 0.4rem; }
+.ladder b { font: 600 1.05rem/1.1 var(--label); text-transform: uppercase; letter-spacing: 0.08em; }
+.ladder span { font-size: 0.95rem; color: var(--ink-soft); line-height: 1.35; }
+/* Explorer */
+.ask { display: grid; gap: 0.8rem; }
+.ask label { font: 600 1rem/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.1em; }
+.ask-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.ask input { flex: 1 1 22rem; min-width: 0; font: 400 1.1rem/1.3 var(--body); color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 6px; padding: 0.75rem 0.9rem; }
+.play { font: 600 1.05rem/1 var(--label); text-transform: uppercase; letter-spacing: 0.08em; background: var(--marquee); color: var(--ink); border: 0; border-radius: 999px; padding: 0.85rem 1.4rem 0.8rem; cursor: pointer; box-shadow: 0 0 0 3px var(--ink); }
+.play:active { transform: translateY(1px); }
+.examples { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.2rem 0 0; padding: 0; list-style: none; }
+.examples button { font: 400 0.95rem/1.25 var(--body); color: var(--ink); background: transparent; border: 1.5px dashed var(--ink-soft); border-radius: 999px; padding: 0.4rem 0.8rem; cursor: pointer; text-align: left; }
+.examples button:hover, .examples button[aria-pressed="true"] { border-style: solid; background: #fff; }
+.verdict { margin: 1.2rem 0 0; padding: 1rem 1.2rem; background: #fff; border-left: 6px solid var(--tmold); border-radius: 4px; min-height: 3.4rem; }
+.verdict p { margin: 0; }
+.verdict .why { margin-top: 0.4rem; color: var(--ink-soft); font-size: 0.95rem; }
+.verdict code, .detail code { font: 600 0.95em var(--label); letter-spacing: 0.03em; background: #fff2b0; padding: 0.05em 0.35em; border-radius: 3px; }
+.catalog { margin-top: clamp(1.6rem, 3vw, 2.4rem); display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1.4rem 1.6rem; }
+.catalog h3 { margin: 0 0 0.5rem; display: flex; justify-content: space-between; gap: 0.5rem; font: 600 1rem/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.1em; border-bottom: 2px solid var(--ink); padding-bottom: 0.3rem; }
+.catalog ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.chip { font: 600 0.88rem/1.2 var(--label); letter-spacing: 0.03em; color: var(--ink); background: #fff; border: 1.5px solid var(--paper-line); border-radius: 4px; padding: 0.28rem 0.5rem; cursor: pointer; }
+.chip:hover { border-color: var(--ink); }
+.chip.lit { background: var(--tmold); border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.chip[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
+.detail { margin-top: 1.4rem; padding: 1rem 1.2rem; border: 2px dashed var(--paper-line); border-radius: 6px; color: var(--ink-soft); }
+.detail h4 { margin: 0 0 0.3rem; font: 400 1.15rem/1.2 var(--display); color: var(--ink); }
+.detail p { margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: clamp(1.8rem, 3.5vw, 2.6rem) 0 0; padding: 0; list-style: none; }
+.facts li { border-top: 3px solid var(--tmold); padding-top: 0.6rem; }
+.facts b { display: block; font: 400 clamp(1.8rem, 1.2rem + 2vw, 2.8rem)/1 var(--display); }
+.facts span { color: var(--on-blue-soft); font-size: 0.98rem; }
+footer { border-top: var(--edge) solid var(--tmold); background: var(--laminate-shade); color: var(--on-blue-soft); padding: 1.6rem var(--space) 2rem; font-size: 0.95rem; }
+footer p { margin: 0 auto; max-width: 1120px; }
+@media (max-width: 860px) {
+  .ladder { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 1.4rem; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .scroll svg { min-width: 720px; }
+}
+@media (max-width: 520px) { .ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the diagrams</a>
+<div class="cabinet">
+  <header class="marquee">
+    <p class="kicker"><a href="./" style="text-decoration:none">Game Studio</a> · the skill pack inside</p>
+    <h1>How the agent designs</h1>
+    <nav aria-label="Sections"><ul>
+      <li><a href="./">Home</a></li><li><a href="#loop">The loop</a></li><li><a href="#router">The router</a></li><li><a href="#wiring">The wiring</a></li><li><a href="#try">Try a request</a></li>
+    </ul></nav>
+  </header>
+  <main id="main">
+    <section class="band" aria-labelledby="intro-title">
+      <div class="wrap">
+        <h2 id="intro-title">A coach for the coding agent</h2>
+        <p class="lede">Game Studio's coding agent writes every game. It doesn't guess how a jump should feel or when a level is too hard: it loads <a href="https://github.com/gamedev-skills/awesome-gamedev-agent-skills">awesome-gamedev-agent-skills</a>, a pack of short guides that tell it what to check, what to try and how to test. The most important one is a habit: play the game, then change it.</p>
+        <ul class="facts">
+          <li><b>82</b><span>skills, plus one router</span></li>
+          <li><b>12</b><span>engines, from Godot to three.js</span></li>
+          <li><b>16</b><span>design disciplines, like game feel and level design</span></li>
+          <li><b>96.85%</b><span>of skills picked in 410 test requests were the right ones</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band deep" id="loop" aria-labelledby="loop-title">
+      <div class="wrap">
+        <h2 id="loop-title">The loop that makes it fun</h2>
+        <p class="lede">After the first playable build, Game Loop works in passes. Each pass tries one change and replays it, and only the evidence decides whether it stays. A journal keeps the best build so far, so a long session can stop and pick up again.</p>
+        <figure class="sheet">
+          <div class="sheet-head"><b>Game Loop</b><span>One improvement pass, clockwise</span></div>
+          <div class="scroll">
+            <svg viewBox="140 0 760 680" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="loop-svg-title loop-svg-desc">
+              <title id="loop-svg-title">Game Loop: one improvement pass</title>
+              <desc id="loop-svg-desc">Six steps run clockwise and repeat: play it fresh with real controls, find the first stumble or lost progress, change one thing, replay the same moment and a new one, keep or toss the change based on the evidence, then try to break the game with shortcuts, restarts and saves before playing it fresh again. Every step writes to a central journal that holds the best build, so work can resume from the last good build. Keep or toss it is highlighted.</desc>
+              <defs>
+        <marker id="l-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3b3770"/></marker>
+        <marker id="l-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c8331f"/></marker>
+        <marker id="l-soft" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6a6894"/></marker>
+      </defs>
+<path class="ring" d="M612.000 109.696 A248 248 0 0 1 712.033 183.069" marker-end="url(#l-arrow)"/>
+<path class="ring" d="M750.304 248.000 A248 248 0 0 1 750.747 430.885" marker-end="url(#l-arrow)"/>
+<path class="ring" d="M712.790 496.000 A248 248 0 0 1 613.113 569.856" marker-end="url(#l-arrow)"/>
+<path class="ring" d="M428.000 570.304 A248 248 0 0 1 327.967 496.931" marker-end="url(#l-arrow)"/>
+<path class="ring" d="M289.696 432.000 A248 248 0 0 1 289.253 249.115" marker-end="url(#l-arrow)"/>
+<path class="ring" d="M327.210 184.000 A248 248 0 0 1 426.887 110.144" marker-end="url(#l-arrow)"/>
+<path class="spoke" d="M520.0 124.0 L520.0 282.0" marker-end="url(#l-soft)"/>
+<path class="spoke" d="M680.3 248.0 L615.8 285.0" marker-end="url(#l-soft)"/>
+<path class="spoke" d="M680.3 432.0 L615.8 395.0" marker-end="url(#l-soft)"/>
+<path class="spoke" d="M520.0 556.0 L520.0 398.0" marker-end="url(#l-soft)"/>
+<path class="spoke" d="M359.7 432.0 L424.2 395.0" marker-end="url(#l-soft)"/>
+<path class="spoke" d="M359.7 248.0 L424.2 285.0" marker-end="url(#l-soft)"/>
+<rect class="station" x="428" y="60" width="184" height="64" rx="6"/>
+<text x="520" y="88" class="node-name">Play it fresh</text><text x="520" y="108" class="sublabel">real controls, as a newcomer</text>
+<rect class="station" x="644" y="184" width="184" height="64" rx="6"/>
+<text x="736" y="212" class="node-name">Find the stumble</text><text x="736" y="232" class="sublabel">first hesitation, lost progress</text>
+<rect class="station" x="644" y="432" width="184" height="64" rx="6"/>
+<text x="736" y="460" class="node-name">Change one thing</text><text x="736" y="480" class="sublabel">one pass, one idea</text>
+<rect class="station" x="428" y="556" width="184" height="64" rx="6"/>
+<text x="520" y="584" class="node-name">Replay the moment</text><text x="520" y="604" class="sublabel">same spot, then a new one</text>
+<rect class="station focal" x="212" y="432" width="184" height="64" rx="6"/>
+<text x="304" y="460" class="node-name focal-name">Keep or toss it</text><text x="304" y="480" class="sublabel">the evidence decides</text>
+<rect class="station" x="212" y="184" width="184" height="64" rx="6"/>
+<text x="304" y="212" class="node-name">Try to break it</text><text x="304" y="232" class="sublabel">shortcuts, restarts, saves</text>
+
+              <rect class="mask" x="532" y="196" width="48" height="16" rx="3"/>
+              <text x="556" y="208" class="arrow-label">NOTES</text>
+              <rect class="mask" x="456" y="468" width="56" height="16" rx="3"/>
+              <text x="484" y="480" class="arrow-label">RESULTS</text>
+              <rect class="hub" x="412" y="288" width="216" height="104" rx="8"/>
+              <text x="520" y="334" class="hub-name">Journal</text>
+              <text x="520" y="358" class="hub-sub">best build so far, ready to resume</text>
+            </svg>
+          </div>
+          <figcaption class="diagram-note">A pass counts even when its change is thrown away. Before handing the game over, the agent replays the best build from a fresh start and lists the controls and what it tested.</figcaption>
+          <ol class="ladder" aria-label="How far Game Loop goes">
+            <li><span class="cap" style="--c: var(--btn-red)">3</span><b>Quick Play</b><span>Get the controls and retry right.</span></li>
+            <li><span class="cap" style="--c: var(--btn-yellow)">8</span><b>Arcade</b><span>The default. Tune the challenge, art and sound.</span></li>
+            <li><span class="cap" style="--c: var(--btn-green)">16</span><b>Overdrive</b><span>Compare routes, camera angles and pacing.</span></li>
+            <li><span class="cap" style="--c: var(--btn-blue)">32</span><b>Insane</b><span>Refine late play and performance.</span></li>
+            <li><span class="cap" style="--c: var(--btn-white)">∞</span><b>Ultra</b><span>No fixed count. Works across milestones. Set your own limit.</span></li>
+          </ol>
+          <p class="diagram-note">Numbers on the caps are the most improvement passes for each effort level. Your own limits, like "stop after four passes or one hour", always win.</p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band" id="router" aria-labelledby="router-title">
+      <div class="wrap">
+        <h2 id="router-title">The right guide for each step</h2>
+        <p class="lede">You never name a skill. The router reads your project and your words, then loads only what the next step needs. That keeps the agent focused: a double-jump fix gets movement advice, not a whole game plan.</p>
+        <figure class="sheet">
+          <div class="sheet-head"><b>The router</b><span>What happens to every request</span></div>
+          <div class="scroll">
+            <svg viewBox="96 16 848 664" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="router-svg-title router-svg-desc">
+              <title id="router-svg-title">How the router picks skills</title>
+              <desc id="router-svg-desc">A request in plain words goes to the router, which first finds the engine from project files and keeps the pinned version. Then it asks whether this is a whole game. Yes leads to Game Loop, which picks an engine, builds and playtests. No leads to the matching skills, for example game feel plus engine movement. Both paths load only the guides this step needs, then check the work with the project's editor tools, tests and playtests, ending in a tested change.</desc>
+              <defs>
+        <marker id="r-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3b3770"/></marker>
+        <marker id="r-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c8331f"/></marker>
+        <marker id="r-soft" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6a6894"/></marker>
+      </defs>
+              <path class="wire" d="M520 88 V128" marker-end="url(#r-arrow)"/>
+              <path class="wire" d="M520 192 V232" marker-end="url(#r-arrow)"/>
+              <path class="wire accent" d="M604 276 H704" marker-end="url(#r-accent)"/>
+              <path class="wire" d="M436 276 H336" marker-end="url(#r-arrow)"/>
+              <path class="wire accent" d="M804 308 V388 Q804 396 796 396 H620" marker-end="url(#r-accent)"/>
+              <path class="wire" d="M236 308 V388 Q236 396 244 396 H420" marker-end="url(#r-arrow)"/>
+              <path class="wire" d="M520 428 V480" marker-end="url(#r-arrow)"/>
+              <path class="wire" d="M520 544 V596" marker-end="url(#r-arrow)"/>
+              <rect class="mask" x="632" y="248" width="44" height="16" rx="3"/>
+              <text x="654" y="260" class="arrow-label">YES</text>
+              <rect class="mask" x="366" y="248" width="40" height="16" rx="3"/>
+              <text x="386" y="260" class="arrow-label">NO</text>
+              <rect class="box person" x="440" y="40" width="160" height="48" rx="24"/>
+              <text x="520" y="69" class="node-name">Your request</text>
+              <rect class="box" x="400" y="128" width="240" height="64" rx="6"/>
+              <text x="520" y="156" class="node-name">Find the engine</text><text x="520" y="176" class="sublabel">project files, pinned version</text>
+              <polygon class="box" points="520,232 604,276 520,320 436,276"/>
+              <text x="520" y="281" class="node-name">Whole game?</text>
+              <rect class="box focal" x="704" y="244" width="200" height="64" rx="6"/>
+              <text x="804" y="272" class="node-name focal-name">Game Loop</text><text x="804" y="292" class="sublabel">picks an engine, builds, playtests</text>
+              <rect class="box" x="136" y="244" width="200" height="64" rx="6"/>
+              <text x="236" y="272" class="node-name">Matching skills</text><text x="236" y="292" class="sublabel">like game feel + movement</text>
+              <rect class="box" x="420" y="364" width="200" height="64" rx="6"/>
+              <text x="520" y="392" class="node-name">Load this step's guides</text><text x="520" y="412" class="sublabel">more only as the work needs them</text>
+              <rect class="box" x="420" y="480" width="200" height="64" rx="6"/>
+              <text x="520" y="508" class="node-name">Check with real tools</text><text x="520" y="528" class="sublabel">editor tools, tests, playtests</text>
+              <rect class="box person" x="440" y="596" width="160" height="48" rx="24"/>
+              <text x="520" y="625" class="node-name">Tested change</text>
+            </svg>
+          </div>
+          <figcaption class="diagram-note">In an empty folder there is no engine to find, so the router picks a stack it can actually run and test. A small browser game often needs no engine at all.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band deep" id="wiring" aria-labelledby="wiring-title">
+      <div class="wrap">
+        <h2 id="wiring-title">Where the pack plugs in</h2>
+        <p class="lede">Game Studio ships the pack with every game it makes, and the game's instructions tell the agent to load the router first. The studio handles everything around the code: art and sound from WanGP, playtests, versions and releases.</p>
+        <figure class="sheet">
+          <div class="sheet-head"><b>The wiring</b><span>One request, from chat to game</span></div>
+          <div class="scroll">
+            <svg viewBox="0 24 1040 424" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wire-svg-title wire-svg-desc">
+              <title id="wire-svg-title">Where the skill pack sits in Game Studio</title>
+              <desc id="wire-svg-desc">You chat with Game Studio, which runs playtests, keeps versions and handles releases. The studio sends your request to the coding agent, which reads the skill pack and router and writes the game's code in your game folder. The studio also sends asset jobs to WanGP on a graphics card, whose assets go into the game folder, and releases the game to itch.io only when you say so. The skill pack is highlighted.</desc>
+              <defs>
+        <marker id="w-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#3b3770"/></marker>
+        <marker id="w-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c8331f"/></marker>
+        <marker id="w-soft" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6a6894"/></marker>
+      </defs>
+              <path class="wire" d="M184 240 H248" marker-end="url(#w-arrow)"/>
+              <path class="wire" d="M340 192 V104 Q340 96 348 96 H520" marker-end="url(#w-arrow)"/>
+              <path class="wire" d="M432 240 H520" marker-end="url(#w-arrow)"/>
+              <path class="wire" d="M340 288 V376 Q340 384 348 384 H520" marker-end="url(#w-arrow)"/>
+              <path class="wire accent" d="M704 80 H808" marker-end="url(#w-accent)"/>
+              <path class="wire" d="M704 112 H736 Q744 112 744 120 V216 Q744 224 752 224 H808" marker-end="url(#w-arrow)"/>
+              <path class="wire" d="M704 256 H808" marker-end="url(#w-arrow)"/>
+              <rect class="mask" x="192" y="216" width="48" height="16" rx="3"/>
+              <text x="216" y="228" class="arrow-label">CHAT</text>
+              <rect class="mask" x="398" y="72" width="72" height="16" rx="3"/>
+              <text x="434" y="84" class="arrow-label">REQUEST</text>
+              <rect class="mask" x="436" y="216" width="80" height="16" rx="3"/>
+              <text x="476" y="228" class="arrow-label">ASSET JOBS</text>
+              <rect class="mask" x="398" y="360" width="72" height="16" rx="3"/>
+              <text x="434" y="372" class="arrow-label">RELEASE</text>
+              <rect class="mask" x="726" y="56" width="64" height="16" rx="3"/>
+              <text x="758" y="68" class="arrow-label">READS</text>
+              <rect class="mask" x="752" y="160" width="52" height="16" rx="3"/>
+              <text x="778" y="172" class="arrow-label">WRITES</text>
+              <rect class="mask" x="726" y="264" width="64" height="16" rx="3"/>
+              <text x="758" y="276" class="arrow-label">ASSETS</text>
+              <rect class="box person" x="40" y="208" width="144" height="64" rx="6"/>
+              <text x="112" y="236" class="node-name">You</text><text x="112" y="256" class="sublabel">in any browser</text>
+              <rect class="box" x="248" y="192" width="184" height="96" rx="6"/>
+              <text x="340" y="232" class="node-name">Game Studio</text><text x="340" y="252" class="sublabel">playtests, versions,</text><text x="340" y="268" class="sublabel">releases</text>
+              <rect class="box" x="520" y="64" width="184" height="64" rx="6"/>
+              <text x="612" y="92" class="node-name">Coding agent</text><text x="612" y="112" class="sublabel">Claude Code, Codex, more</text>
+              <rect class="box external" x="520" y="208" width="184" height="64" rx="6"/>
+              <text x="612" y="236" class="node-name">WanGP</text><text x="612" y="256" class="sublabel">art and sound on your GPU</text>
+              <rect class="box external" x="520" y="352" width="184" height="64" rx="6"/>
+              <text x="612" y="380" class="node-name">itch.io</text><text x="612" y="400" class="sublabel">only when you say so</text>
+              <rect class="box focal" x="808" y="48" width="200" height="64" rx="6"/>
+              <text x="908" y="76" class="node-name focal-name">Skill pack + router</text><text x="908" y="96" class="sublabel">82 skills, 12 engines</text>
+              <rect class="box" x="808" y="192" width="200" height="96" rx="6"/>
+              <text x="908" y="232" class="node-name">Your game</text><text x="908" y="252" class="sublabel">code, art and sound</text><text x="908" y="268" class="sublabel">in its own folder</text>
+            </svg>
+          </div>
+          <figcaption class="diagram-note">Dashed boxes run outside the studio. Your coding agent uses your own account; WanGP can sit on a graphics card down the hall.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band" id="try" aria-labelledby="try-title">
+      <div class="wrap">
+        <h2 id="try-title">Try a request</h2>
+        <p class="lede">Pick one of the pack's own examples, or type your own. The skills the agent would start with light up in the catalog below.</p>
+        <div class="sheet">
+          <div class="sheet-head"><b>You say, it starts with</b><span>All 82 skills</span></div>
+          <form class="ask" id="ask">
+            <label for="prompt">Describe what you want</label>
+            <div class="ask-row">
+              <input id="prompt" name="prompt" autocomplete="off" placeholder="add a double jump to my Godot player">
+              <button class="play" type="submit">Route it</button>
+            </div>
+            <ul class="examples" id="examples" aria-label="Examples from the pack's README"></ul>
+          </form>
+          <div class="verdict" id="verdict" aria-live="polite"><p>Pick an example or type a request.</p></div>
+          <div class="catalog" id="catalog"></div>
+          <div class="detail" id="detail" aria-live="polite"><p>Select any skill to read when the agent uses it.</p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <p>Content from <a href="https://github.com/gamedev-skills/awesome-gamedev-agent-skills">awesome-gamedev-agent-skills</a> by Abhishek Barali (Apache-2.0), as vendored in Game Studio. Skill descriptions are quoted from each skill's SKILL.md. The 96.85% figure is the pack's own routing test.</p>
+  </footer>
+</div>
+<script>
+const SKILLS = [{"n": "ai-behavior-trees-utility-ai", "c": "disciplines", "d": "Engine-neutral behavior tree and utility AI code for NPCs in any language: Blackboard, reactive composites, decorators and response-curve scoring. Use when an enemy keeps chasing after losing sight, restarts its action every frame or flip-flops between choices. Not for FSMs, steering or pathfinding (game-ai) or Unreal BT, EQS and StateTree (unreal-behavior-trees)."}, {"n": "audio-design", "c": "disciplines", "d": "Engine-neutral game audio technique: bus layout, volume sliders in decibels, loudness, ducking music under dialogue, adaptive music and SFX variation, with Godot, Unity and FMOD/Wwise mappings. Use when mixing a game, making music react to combat, fixing repetitive footsteps or beat sync, or a mix that clips or pumps. Not for the Godot audio API (godot-audio)."}, {"n": "camera-systems", "c": "disciplines", "d": "Builds game camera rigs with engine-neutral math, Godot and Cinemachine 3 examples. Use for 2D follow, deadzones, look-ahead, orbit, first-person look, split-screen, jitter, bounds, clipping, or applying a shake offset on top of Camera2D follow. Not for shake timing, intensity and hit-stop (game-feel) or physics timestep jitter (physics-tuning)."}, {"n": "create-game-assets", "c": "disciplines", "d": "Plans, generates or sources, and validates consistent game art: style guides, sprites, pixel art, tilesets, icons and textures, with QA and licence records. Use when making or AI-generating game art, fixing fake transparency, or checking Steam AI disclosure. Not for engine import (godot-tilemap, godot-animation, unity-tilemap-2d), UI layout (game-ui-ux) or sound (audio-design)."}, {"n": "dialogue-systems", "c": "disciplines", "d": "Implements branching dialogue in Ink, Yarn Spinner or JSON. Use for conversation trees, choices, conditions, variables, localization IDs, bark triggers, .ink or .yarn files, or dead ends. Not for writing lines of dialogue alone, visual-novel backlog and skip (visual-novel), quests (rpg) or text box widgets (game-ui-ux)."}, {"n": "game-ai", "c": "disciplines", "d": "Designs engine-neutral enemy and NPC AI: picks FSM, behavior tree, utility or GOAP, and builds perception, steering and A* pathfinding. Use for patrol and chase, \"find a path to the player\", agents stuck on corners or AI that sees through walls. Not for BT or utility code (ai-behavior-trees-utility-ai), Unreal AI (unreal-behavior-trees) or Unity NavMesh (unity-navmesh)."}, {"n": "game-feel", "c": "disciplines", "d": "Adds engine-neutral juice to a working mechanic: trauma-based screen shake, hit-stop, eased tweens, squash and stretch, and knockback. Use when the game feels flat, weightless or not punchy, or hits and jumps should feel satisfying. Not for coyote time (platformer), input buffering (input-systems), camera follow (camera-systems) or HUD layout (game-ui-ux)."}, {"n": "game-ui-ux", "c": "disciplines", "d": "Designs a game's HUD and menu flow. Use for scaling between screens, readable health bars, accessible controller navigation through submenus, event-driven HUDs and safe areas across devices. For one engine's widgets, layout properties, styling or focus APIs start with godot-ui-control or roblox-ui. Not for rebinding (input-systems) or button feedback (game-feel)."}, {"n": "game-visuals", "c": "disciplines", "d": "Turns everyday requests for a game's look into lighting, materials, particles and rendering choices. Use for \"make it feel rainy\", \"sparkles in the air\", \"wet streets that reflect the signs\", light bouncing off walls, cinematic atmosphere, global illumination or ray-traced reflections on a target device. Not for drawing new assets (create-game-assets), shader math (shader-programming), or a known engine API fix such as a broken Niagara emitter (unreal-niagara)."}, {"n": "input-systems", "c": "disciplines", "d": "Engine-neutral input architecture with Godot InputMap code: named actions, stick deadzones, buffered presses and rebinding with conflict checks. Use for controller support or a rebind menu, or a drifting stick, WASD on AZERTY, or a dropped press. Not for coyote time (platformer) or Unity and Unreal input assets (unity-input-system, unreal-enhanced-input)."}, {"n": "level-design", "c": "disciplines", "d": "Engine-neutral level design with Godot checks: player metrics from the real controller, key and ability gating with a soft-lock check, and pacing. Use when laying out a level or metroidvania gates, or players get lost or a key sits behind its own door. Not for generation (procedural-gen), painting tiles (godot-tilemap, unity-tilemap-2d) or jump tuning (platformer)."}, {"n": "performance-optimization", "c": "disciplines", "d": "Finds and fixes game frame-rate problems by measurement in Godot, Unity, Unreal or Roblox: CPU- vs GPU-bound, then the biggest fix (draw calls, pooling, GC spikes). Use for low FPS, stutter, a first-use hitch, or requests to optimize or profile. Not for build size (unity-build-size), physics jitter (physics-tuning) or network lag (roblox-networking, godot-multiplayer)."}, {"n": "physics-tuning", "c": "disciplines", "d": "Engine-neutral physics tuning with Godot checks: fixed timestep and interpolation, CCD against tunnelling, damping, solver iterations and collision layer matrices. Use when bodies jitter, fast objects pass through walls or physics feels floaty or wrong. Not for engine physics APIs (godot-physics, unity-physics, roblox-physics, phaser-arcade-physics) or jump feel (platformer)."}, {"n": "procedural-gen", "c": "disciplines", "d": "Engine-neutral procedural generation in Python with Godot and Unity mappings: seeded RNG, dungeon layouts, wave function collapse, noise terrain and loot tables. Use for a dungeon generator, WFC or Perlin terrain, or seeds that give different maps. Not for roguelike run structure (roguelike), deckbuilders (card-game) or painting tiles (godot-tilemap, unity-tilemap-2d)."}, {"n": "save-systems", "c": "disciplines", "d": "Engine-neutral save and load with Godot and Python code: what to serialize, slots and autosave, atomic writes and versioned migration. Use for save/load or a continue button, or saves that corrupt after a crash or break after a patch. Not for Roblox DataStores (roblox-datastores), data assets (godot-resources, unity-scriptableobjects) or genre save screens (rpg, visual-novel)."}, {"n": "shader-programming", "c": "disciplines", "d": "Engine-neutral shader technique in GLSL with HLSL equivalents: how dissolve, outline, fresnel rim and post effects work, and porting GLSL to HLSL. Use when the math of an effect is the question, or for specks or mobile shimmer. To write a shader in one engine, its skill alone is enough (godot-shaders, threejs-materials-lighting, pixijs-rendering). Not for particles (unreal-niagara)."}, {"n": "ebitengine-game", "c": "ebitengine", "d": "Creates, debugs and packages 2D games in Go with Ebitengine v2: a play-and-retry loop, input, pixel-art scaling, text, audio and desktop, WASM or mobile builds. Use when go.mod requires ebiten/v2 or the user wants a game in Go, or on blurry pixel art, missed key presses or stutter. Not for engine patches; pair with game-feel, game-ui-ux or a genre skill for design."}, {"n": "card-game", "c": "genres", "d": "Designs card games and deckbuilders in any engine: cards as data with one effect interpreter, deck zones, a trigger stack and seeded shuffles. Use for a Slay the Spire- or Balatro-like or a TCG, or cards that duplicate or streaky shuffles. Pair with the engine skill for card data and hand UI (godot-resources, godot-ui-control, unity-scriptableobjects). Not for grid crawlers (roguelike)."}, {"n": "fps-shooter", "c": "genres", "d": "Designs first-person shooter combat in any engine: hitscan vs projectiles, time-to-kill, damage falloff, recoil patterns, ADS sensitivity and lag-compensated hits. Use for a Doom- or Counter-Strike-like, or guns that feel weak or shots that do not register. Not for the camera rig (camera-systems), shake and hit-stop (game-feel) or raycast APIs (godot-physics, unity-physics)."}, {"n": "platformer", "c": "genres", "d": "Designs 2D platformer movement and levels. Use for jump or dash tutorials, gap sizing, checkpoints, wall jumps, one-way platforms, floaty controls, coyote time, jump buffering and variable height. Pair with the project's movement skill. Not for generic input buffering (input-systems) or juice (game-feel)."}, {"n": "puzzle", "c": "genres", "d": "Designs grid and logic puzzle games in any engine: match-3 cascades, Sokoban pushing, unique-solution grids (nonogram, Sudoku), exact undo and solver-checked levels. Use for a Candy Crush-like, Sokoban or Picross, or broken cascades, drifting undo or unsolvable levels. Not for physics puzzlers (platformer, physics-tuning) or card games (card-game)."}, {"n": "roguelike", "c": "genres", "d": "Designs run-based roguelikes and roguelites in any engine: run structure, permadeath, meta-progression, seeded and daily runs, turn order and symmetric field of view. Use for NetHack- or Hades-style games, or runs that feel cheap. Pair with procedural-gen for dungeon generation and save-systems for run vs meta saves. Not for roguelike deckbuilders (card-game)."}, {"n": "rpg", "c": "genres", "d": "Designs RPG progression and combat numbers in any engine: stats with a modifier stack, XP curves, damage formulas, items and equipment (slots, rarity, affixes) and quests. Use for a JRPG or Diablo-style looter, or stats wrong after unequipping. Pair with save-systems to save characters and inventory. Not for crafting and carry weight (survival-crafting) or dialogue (dialogue-systems)."}, {"n": "survival-crafting", "c": "genres", "d": "Designs survival-crafting loops in any engine: gathering, recipes and tech trees, carry weight, spoilage, hunger and temperature, and base building. Use for a Minecraft-, Valheim- or Don't Starve-like, or crafting that eats materials or needs that feel like chores. Not for RPG equipment stats (rpg), terrain generation (procedural-gen) or save files (save-systems)."}, {"n": "tower-defense", "c": "genres", "d": "Designs tower defense games in any engine: lane and maze pathing, wave pacing, targeting priorities, armoured and flying counters, and the gold economy, with a wave-curve checker. Use for a Bloons- or Kingdom Rush-like, or late waves that are impossible or trivial or a dominant tower. Not for pathfinding (game-ai) or survival base building (survival-crafting)."}, {"n": "visual-novel", "c": "genres", "d": "Builds visual novels and choice-driven stories in Ren'Py or any engine: routes and endings, save-anywhere, backlog, skip-read-only and typewriter text. Use for a VN or dating sim, or loads at the wrong line, skip running through unread text or an unreachable ending. Not for dialogue in a larger game or Ink and Yarn (dialogue-systems) or text box widgets (godot-ui-control)."}, {"n": "godot-2d-movement", "c": "godot", "d": "Godot 4 CharacterBody2D movement in GDScript: platformer run and jump, top-down 8-direction motion, slopes and one-way platforms, with a headless landing test. Use when a 2D controller will not move, falls through the floor or is_on_floor() is always false. Not for coyote time and jump feel (platformer), RigidBody2D, raycasts or 3D (godot-physics) or tile levels (godot-tilemap)."}, {"n": "godot-3d-essentials", "c": "godot", "d": "Godot 4 3D scene setup: Camera3D, lights, WorldEnvironment (sky, ambient, tonemap, fog), StandardMaterial3D, GridMap and local vs global transforms, with a headless scene check. Use when a 3D scene renders black or washed out, a mesh is invisible, or a child rotates on the wrong axis. Not for spatial shaders (godot-shaders), bodies and raycasts (godot-physics) or camera feel (camera-systems)."}, {"n": "godot-animation", "c": "godot", "d": "Godot 4 animation APIs: AnimationPlayer, AnimationTree state machines, AnimatedSprite2D and create_tween() Tweens, with a headless state test. Use when travel() does nothing, an animation will not play, a tween snaps back or the log says \"Animation not found\". Not for easing choices (game-feel), sprite art (create-game-assets) or Unity (unity-animation)."}, {"n": "godot-audio", "c": "godot", "d": "Godot 4 audio APIs: AudioStreamPlayer 2D and 3D, the bus layout, AudioServer volume and mute, polyphony, looping imports and playback position for beat sync. Use when wiring SFX, music or volume sliders in Godot, or a sound is silent, cut off, does not loop or ignores its bus. Not for engine-neutral mixing, ducking or adaptive music (audio-design)."}, {"n": "godot-csharp", "c": "godot", "d": "C# and .NET in Godot 4: partial node classes, the PascalCase lifecycle, [Export] and [Signal], signals as C# events, the .csproj and calling GDScript. Use for .cs scripts in Godot, porting GDScript to C#, a failed build, or a failed web or Android export. Not for GDScript (godot-gdscript), Unity C# (unity-csharp-scripting) or export presets (godot-export)."}, {"n": "godot-export", "c": "godot", "d": "Exports Godot 4 projects: templates, export_presets.cfg for desktop, Web and Android, command-line exports and web COOP/COEP headers. Use on \"No export template found\", a blank web build, a SharedArrayBuffer error or files missing after export. Not for tests in CI (godot-gdscript-headless-testing), store uploads (steam-publish, itch-publish) or netcode (godot-multiplayer)."}, {"n": "godot-gdscript", "c": "godot", "d": "GDScript 2.0 for Godot 4: static typing, @export and @onready, await and coroutines, and porting 3.x code. Use for .gd parse errors (\"Cannot infer the type\"), a coroutine that never resumes, a null @onready variable or upgrade breakage. Not for signals (godot-signals-groups), scenes (godot-nodes-scenes), C# (godot-csharp) or CI tests (godot-gdscript-headless-testing)."}, {"n": "godot-gdscript-headless-testing", "c": "godot", "d": "Runs Godot 4 GDScript tests with godot --headless and a SceneTree runner that exits non-zero on failure, so CI can gate merges. Owns Godot tests in CI. Use for GitHub Actions jobs or a headless run that hangs or exits 0 despite SCRIPT ERROR lines. Not for export in CI (godot-export), GDScript language (godot-gdscript) or Unity tests (unity-csharp-scripting)."}, {"n": "godot-multiplayer", "c": "godot", "d": "Godot 4 high-level multiplayer: ENet host and join, @rpc with rpc_id(), MultiplayerSpawner and MultiplayerSynchronizer, with a two-instance headless test. Use for online or LAN co-op in Godot, or a rejected RPC, spawned nodes missing on clients, or state that does not sync. Not for Roblox (roblox-networking), server exports (godot-export) or local split-screen (camera-systems)."}, {"n": "godot-nodes-scenes", "c": "godot", "d": "Godot 4 scene-tree structure: reusable .tscn scenes, instantiate(), autoloads and a checker for broken res:// paths and uids. Use when spawning bullets or enemies, or on \"Node not found\", \"previously freed instance\" or scenes broken after files moved, even if the user only says the project broke. Not for GDScript syntax (godot-gdscript) or signals (godot-signals-groups)."}, {"n": "godot-physics", "c": "godot", "d": "Godot 4 physics API in 2D and 3D: body and Area types, collision_layer and mask bits, Area signals for hurtboxes, RayCast and space queries, and Jolt (3D default since 4.6). Use when objects pass through each other, body_entered never fires or a raycast hits itself. Not for engine-neutral jitter and tunnelling (physics-tuning) or CharacterBody movement (godot-2d-movement)."}, {"n": "godot-resources", "c": "godot", "d": "Godot 4 data-driven design with custom Resources: class_name and @export fields, .tres files, shared references vs duplicate_deep(), uids and threaded loading. Use for items, stats or enemy configs as data, or when editing one enemy changes every enemy or a .tres stops loading. Not for save slots (save-systems) or the C# version (godot-csharp)."}, {"n": "godot-shaders", "c": "godot", "d": "Godot 4 Shading Language syntax and pipeline: canvas_item, spatial and particle shaders, built-ins, ShaderMaterial wiring, a headless compile check and 3.x porting. Use for a .gdshader, a SHADER ERROR, shader parameters set from GDScript, or an effect that looks washed out or sorts wrong. Not for effect maths such as dissolve or outline (shader-programming)."}, {"n": "godot-signals-groups", "c": "godot", "d": "Godot 4 signals and node groups: typed signals, connect() with Callables, one-shot and deferred connections, event-bus autoloads and call_group broadcasts. Use when nodes must talk without hard references, a handler fires twice or never, or the log says \"already connected\". Not for GDScript syntax (godot-gdscript) or autoload setup (godot-nodes-scenes)."}, {"n": "godot-tilemap", "c": "godot", "d": "Godot 4 tile maps with TileMapLayer and TileSet: atlas sources, data layers, terrain autotiling and set_cell or local_to_map at runtime. Use for 2D tile levels in Godot, tiles with no collision, a click on the wrong cell or porting a deprecated TileMap. Not for Unity (unity-tilemap-2d), tile art (create-game-assets) or generation (procedural-gen)."}, {"n": "godot-ui-control", "c": "godot", "d": "Godot 4 Control-node API for menus and HUDs: anchors, Containers, Theme and StyleBox, focus neighbours and stretch settings, with a headless layout check. Use when Godot UI overlaps or drifts on resize, buttons ignore the gamepad, or an invisible panel swallows clicks. Not for screen flow between menus (game-ui-ux) or rebinding (input-systems)."}, {"n": "bevy-ecs", "c": "other-engines", "d": "Builds and debugs Bevy 0.20 games in Rust: components, Query and Commands systems, schedules, States, observers and headless tests. Use when Cargo.toml depends on bevy, on a B0001 query-conflict panic, or pre-0.20 code (EventReader, SpriteBundle). Not for engine-neutral AI, generation, physics or shaders (game-ai, procedural-gen, physics-tuning, shader-programming)."}, {"n": "defold-core", "c": "other-engines", "d": "Builds and debugs Defold 1.14 games in Lua: collections, game objects, input focus, msg.post messaging, factories, collection proxies and Bob builds. Use for .collection or .script files, on_input never firing, a proxy that never loads, or \"could not be found when dispatching message\". Not for LÖVE (love2d-core), HUD rules (game-ui-ux) or physics feel (physics-tuning)."}, {"n": "love2d-core", "c": "other-engines", "d": "Builds and debugs LÖVE (Love2D) 11.x games in Lua: main.lua callbacks, conf.lua, fixed steps, crisp pixel-art scaling, love.filesystem saves and a scripted run. Use when main.lua calls love.*, or on blurry pixel art, the blue error screen or speed tied to frame rate. Not for Defold (defold-core) or engine-neutral saves and input (save-systems, input-systems)."}, {"n": "pygame-core", "c": "other-engines", "d": "Builds and debugs 2D games in Python with pygame-ce (imported as pygame): the event-update-draw loop, delta time, Surfaces and Rects, Sprite groups and headless tests. Use when code imports pygame, or a window says not responding, speed differs per PC or pygame and pygame-ce conflict. Not for engine-neutral input or saves (input-systems, save-systems) or jump feel (platformer)."}, {"n": "roblox-characters", "c": "other-engines", "d": "Roblox player characters: CharacterAdded lifecycle, Humanoid and HumanoidRootPart, R6, R15 and custom rigs, respawn and Tools. Use when a character script breaks after respawn, animations do not play or replicate, or sprint code fights the Humanoid. Not for hit validation (roblox-networking), forces and raycasts (roblox-physics) or cameras (camera-systems)."}, {"n": "roblox-datastores", "c": "other-engines", "d": "Roblox DataStoreService persistence: load on join, save on leave and BindToClose, UpdateAsync vs SetAsync, session locking and OrderedDataStore leaderboards. Use for lost player data, items duplicating after teleport, or \"too many requests\" errors. Not for engine-neutral saves (save-systems), Luau basics (roblox-luau) or economy numbers (roblox-simulator-economy)."}, {"n": "roblox-luau", "c": "other-engines", "d": "Writes and debugs Roblox Luau scripts, services and modules. Use for LocalScript execution, task scheduling, nil after joining, typed Luau, selene or luau-lsp errors. Not for remotes (roblox-networking), saving (roblox-datastores), place structure, tags, attributes or choosing where to put instances (roblox-studio-workflow)."}, {"n": "roblox-networking", "c": "other-engines", "d": "Roblox client-server networking and anti-exploit: RemoteEvent and RemoteFunction contracts, server authority, rate limits, hit validation and replication. Use when a remote trusts the client, exploiters spam remotes or gain items, or hits register wrongly. Not for Luau basics (roblox-luau), saving (roblox-datastores) or force and raycast APIs (roblox-physics)."}, {"n": "roblox-physics", "c": "other-engines", "d": "Handles Roblox physics, assemblies, constraints, collision groups, raycasts, shapecasts and network ownership. Use for jitter, tunnelling, unreliable Touched events, migrating BodyMovers or slowdowns with many moving parts. Not for hit legitimacy (roblox-networking), Humanoid movement (roblox-characters) or engine-neutral tuning (physics-tuning)."}, {"n": "roblox-simulator-economy", "c": "other-engines", "d": "Roblox simulator, tycoon and idle-game economies in Luau: upgrade cost curves, income per second, rebirth pacing, big-number formatting and paid-egg odds, with a Lune calculator. Use for baseCost or rebirth numbers or unearned currency. Not for DataStores (roblox-datastores), remote limits (roblox-networking), shop layout (roblox-ui) or wave economies (tower-defense)."}, {"n": "roblox-studio-workflow", "c": "other-engines", "d": "Edits and tests a Roblox place or Rojo project. Use for where scripts and assets belong in Studio, CollectionService tags vs Attributes, source of truth, Studio MCP, execute_luau or selecting a playtest mode. Not for installing Studio MCP (roblox-get-started) or Luau syntax (roblox-luau)."}, {"n": "roblox-ui", "c": "other-engines", "d": "Roblox UI with ScreenGui and PlayerGui: ResetOnSpawn, UDim2 scale and offset, UIListLayout flex, safe areas, StyleSheet, gamepad selection and touch controls. Use for Roblox HUDs, shops or settings menus, or UI that clips on phones, resets on respawn or loses controller focus. Not for menu flow across screens (game-ui-ux), input mapping (input-systems) or purchase checks (roblox-networking)."}, {"n": "unity-animation", "c": "unity", "d": "Unity 6.7 and 6.3 LTS character animation with the Animator (Mecanim): states and transitions, blend trees, Avatar Mask layers, root motion and humanoid IK. Use for SetTrigger wiring, a transition that lags or never fires, sliding root motion, or an upper-body layer overriding the legs. Not for AI state machines (game-ai), juice (game-feel) or Godot (godot-animation)."}, {"n": "unity-build-pipeline", "c": "unity", "d": "Builds and ships Unity 6.7 and 6.3 LTS players: Build Profiles, IL2CPP vs Mono, managed stripping with link.xml, scripted BuildPlayer, Addressables and CI or headless builds. Use when automating a Unity build or MissingMethodException appears only in the player. Not for a build that is too big (unity-build-size) or store uploads (steam-publish, itch-publish)."}, {"n": "unity-build-size", "c": "unity", "d": "Finds and shrinks what makes a Unity 6.7 or 6.3 LTS build too big: Build Report reading, uncompressed textures, glTFast models, PCM audio and per-platform levers. Use when an APK, AAB, WebGL build or Steam depot is over a size limit or the download is too big. Not for frame rate (performance-optimization), build scripts or stripping (unity-build-pipeline) or store uploads (steam-publish)."}, {"n": "unity-csharp-scripting", "c": "unity", "d": "Writes and fixes Unity 6.7 and 6.3 LTS C# gameplay scripts. Use for MonoBehaviour lifecycle, per-frame allocations and GC spikes, serialized fields, missing scripts, .meta/GUID issues or command-line tests. Not for physics (unity-physics), input (unity-input-system), data assets (unity-scriptableobjects) or builds (unity-build-pipeline)."}, {"n": "unity-input-system", "c": "unity", "d": "Wires Unity 6.7 and 6.3 LTS player input with the Input System package: .inputactions assets, action maps, PlayerInput and control schemes. Use when input does nothing or fires under a menu, FindAction returns null, the old Input class throws, or Input.GetAxis code needs porting. Not for engine-neutral buffering, remapping or deadzones (input-systems) or jump feel (platformer)."}, {"n": "unity-navmesh", "c": "unity", "d": "Unity 6.7 and 6.3 LTS pathfinding with the AI Navigation package: NavMeshSurface baking, NavMeshAgent, NavMeshLink jumps and runtime rebakes. Use when a Unity enemy should chase or patrol, an agent will not move or warps, a path is partial, or the Bake tab is missing. Not for deciding when NPCs move (game-ai, ai-behavior-trees-utility-ai) or force-driven movement (unity-physics)."}, {"n": "unity-physics", "c": "unity", "d": "Unity 6.7 and 6.3 LTS dynamic bodies in 3D and 2D. Use when an enemy or object falls through the floor, OnTriggerEnter never fires or a ground ray hits the player, and for Rigidbody and Rigidbody2D forces, linearVelocity, the layer collision matrix and raycasts. For a TilemapCollider2D problem start with unity-tilemap-2d. Not for general tunnelling trade-offs (physics-tuning) or pathfinding (unity-navmesh)."}, {"n": "unity-scriptableobjects", "c": "unity", "d": "Unity 6.7 and 6.3 LTS data and decoupling with ScriptableObjects: CreateAssetMenu config assets, shared runtime variables, event channels and .asset files made from code. Use for replacing singletons, data-driven items or cards, or values that persist after leaving Play mode. Not for saving progress (save-systems) or Godot Resources (godot-resources)."}, {"n": "unity-tilemap-2d", "c": "unity", "d": "Unity 6.7 and 6.3 LTS 2D tilemaps. Use for the Tile Palette, Rule Tiles, runtime SetTile, hex and isometric grids and TilemapCollider2D issues including gaps, characters falling through tiles and Composite Collider setup. Not for level design (level-design), algorithms (procedural-gen) or Godot tile layers (godot-tilemap)."}, {"n": "unreal-behavior-trees", "c": "unreal", "d": "Unreal Engine 5 NPC AI with Behavior Trees, Blackboards, EQS and StateTree: decorators with Observer Aborts, C++ BTTask nodes and running trees from an AIController. Use for UE enemy AI, BT_, BB_ or EQS_ assets, \"my AI just stands there\" or \"MoveTo fails\". Not for engine-neutral BT or utility code (ai-behavior-trees-utility-ai) or choosing FSM vs BT (game-ai)."}, {"n": "unreal-blueprints", "c": "unreal", "d": "Unreal Engine 5 Blueprint visual scripting: Blueprint Classes vs the Level Blueprint, Event Graph, and Cast, Interfaces and Event Dispatchers. Use for BP graphs, how one Blueprint calls another, \"cast failed\", slow Event Tick or Blueprint compile errors. Not for C++ (unreal-cpp-gameplay), input assets (unreal-enhanced-input) or AI trees (unreal-behavior-trees)."}, {"n": "unreal-cpp-gameplay", "c": "unreal", "d": "Unreal Engine 5 C++ gameplay code: UCLASS and UPROPERTY reflection, the Gameplay Framework, GC-safe pointers, Build.cs and command-line builds. Use for GENERATED_BODY, Live Coding, \"unresolved external symbol\" or UHT errors. Not for Blueprints (unreal-blueprints), Enhanced Input (unreal-enhanced-input) or packaging (unreal-packaging); engine source builds are out of scope."}, {"n": "unreal-enhanced-input", "c": "unreal", "d": "Unreal Engine 5 player input with Enhanced Input: Input Actions (IA_), Mapping Contexts (IMC_), ETriggerEvent bindings and remappable keys. Use when wiring move, look or fire, building a rebind menu, or input does nothing, stops after respawn or fires every frame. Not for engine-neutral input design (input-systems) or the Character class (unreal-cpp-gameplay)."}, {"n": "unreal-niagara", "c": "unreal", "d": "Unreal Engine 5 Niagara VFX: systems, emitters, User parameters, spawning from C++ or Blueprints, bounds and GPU vs CPU sim. Use for any Unreal particle effect, NS_ assets, muzzle flashes or impacts, or effects that do not show, vanish at the screen edge or never stop. Not for Unity VFX Graph, shader authoring (shader-programming) or hit-stop (game-feel)."}, {"n": "unreal-packaging", "c": "unreal", "d": "Packages and ships Unreal Engine 5 projects: Shipping builds, cooking, pak/IoStore and RunUAT BuildCookRun with UAT and cook log reading. Use for a packaged game with a black screen, a map missing in the build, \"BUILD FAILED\" or an AutomationTool exit code. Not for store uploads (steam-publish, itch-publish) or gameplay compile errors (unreal-cpp-gameplay)."}, {"n": "phaser-arcade-physics", "c": "web-engines", "d": "Phaser 4 Arcade Physics movement and collision: bodies, velocity, gravity, colliders vs overlaps, groups and bullet pools. Use for a Phaser platformer or top-down controller, or a sprite that ignores physics, onFloor() always false or bodies passing through walls. Not for scenes and the loader (phaser-core), coyote time (platformer) or tunnelling theory (physics-tuning)."}, {"n": "phaser-core", "c": "web-engines", "d": "Sets up and debugs Phaser 4 games (and pinned Phaser 3.90): Game config, Scene lifecycle, the loader, scene transitions and Phaser 3 to 4 migration. Use when code imports phaser, or on a black screen, assets undefined in create, or a HUD scene behind the game. Not for colliders (phaser-arcade-physics), HUD layout (game-ui-ux) or PixiJS (pixijs-rendering)."}, {"n": "pixijs-rendering", "c": "web-engines", "d": "Builds and debugs 2D browser game rendering with PixiJS v8: async init, Assets loading, the Container and Sprite scene graph, pointer dragging and v7-to-v8 migration. Use when a game or playable ad uses pixi.js, or on a blank canvas, clicks not firing, or drag stopping at the sprite edge. Not for dashboards or charts, Phaser (phaser-core) or 3D (threejs-scene-setup)."}, {"n": "threejs-gltf-loading", "c": "web-engines", "d": "Loads glTF/GLB models into three.js r187 and plays their animations: GLTFLoader, DRACO, Meshopt and KTX2 decoders, AnimationMixer cross-fades and SkeletonUtils clones. Use when a model is invisible or tiny, decoder files 404, animations never play, or clones share one skeleton. Not for scene setup (threejs-scene-setup) or lighting (threejs-materials-lighting)."}, {"n": "threejs-materials-lighting", "c": "web-engines", "d": "Lights and shades three.js r187 scenes: standard, physical and unlit materials, lights, shadows, HDR environment lighting and tone mapping. Use when a mesh renders black or washed out, shadows are missing or full of acne, or EffectComposer darkens the image. Not for renderer setup (threejs-scene-setup), model loading (threejs-gltf-loading) or custom shaders (shader-programming)."}, {"n": "threejs-scene-setup", "c": "web-engines", "d": "Sets up and debugs a plain three.js r187 game or 3D scene: import maps, Scene, PerspectiveCamera and WebGLRenderer, setAnimationLoop with Timer, resize, OrbitControls and WebGPURenderer. Use on \"Failed to resolve module specifier three\", a black canvas or nothing animating. Not for GLB loading (threejs-gltf-loading), materials (threejs-materials-lighting) or React Three Fiber."}, {"n": "web-game-playtest", "c": "web-engines", "d": "Playtests a browser game through real inputs and verifies the result with screenshots, game state and browser errors. Use for a playable web build, a canvas smoke test, an automated game replay or checking a mobile tap, score or restart in Playwright. Not for building a whole game (game-loop), ordinary website QA or fixing Phaser physics (phaser-arcade-physics)."}, {"n": "game-docs", "c": "workflows", "d": "Writes and maintains a game's design docs: a one-page GDD with a feature index and short feature notes, kept true to the code by a link and status checker. Use for \"draft a GDD\", \"spec out this mechanic\", or updating docs after a playtest or code change. Not for building a game when no docs were asked for (prototype-fast, game-jam), READMEs or level layouts (level-design)."}, {"n": "game-jam", "c": "workflows", "d": "Plans and ships a game jam entry against a fixed deadline: reads the jam rules, scopes to the clock, keeps a cut list and checks the build before submitting. Use for Ludum Dare, GMTK, Global Game Jam or any itch.io jam, a 48-hour game, or \"we're behind, what do we cut\". Not for untimed experiments (prototype-fast), a whole game without a jam (game-loop) or upload commands (itch-publish)."}, {"n": "game-loop", "c": "workflows", "d": "Builds a complete playable game from a short idea, or keeps playing and improving an existing game autonomously. Use for \"make me a game\", \"surprise me with a game\", Game Loop, or repeated build, playtest and polish requests in any engine. Not for coding an update/render loop, one focused fix, a throwaway prototype (prototype-fast), a jam deadline (game-jam) or browser QA alone (web-game-playtest)."}, {"n": "itch-publish", "c": "workflows", "d": "Publishes and updates games on itch.io with the butler CLI: butler push to user/game:channel, channel platform tags, HTML5 builds, --userversion and CI uploads. Use for \"upload to itch\", an HTML5 game that downloads instead of playing, a blank or 403 web build, or \"invalid target\". Not for Steam (steam-publish) or jam scope (game-jam)."}, {"n": "prototype-fast", "c": "workflows", "d": "Builds a quick throwaway prototype to answer one question, usually \"is this mechanic fun?\", or scopes a vertical slice for a pitch. Use for \"prototype this\", a quick playable test of one idea, a greybox or whether to keep prototype code. Not for \"make me a game\" or a whole game (game-loop), jam deadlines (game-jam) or level blockouts (level-design)."}, {"n": "steam-publish", "c": "workflows", "d": "Publishes or updates a game on Steam with Steamworks and SteamPipe: depots, app_build .vdf scripts, steamcmd uploads, beta branches, SetLive, store review and Coming Soon. Use for steamcmd, ContentBuilder, \"Failed to get application info\", Steam Deck Verified or \"ship it on Steam\". Not for itch.io (itch-publish) or Steamworks SDK calls in game code."}];
+const GROUPS = [["workflows","Workflows"],["disciplines","Disciplines"],["genres","Genres"],["godot","Godot"],["unity","Unity"],["unreal","Unreal"],["web-engines","Web engines"],["other-engines","Other engines"],["ebitengine","Ebitengine"]];
+// From the pack's README, "What you can ask". These answers are the pack's own.
+const EXAMPLES = [
+  ["make me a game, surprise me", ["game-loop"]],
+  ["make the water sparkle under the bridge", ["game-visuals"]],
+  ["play my browser game on a phone and test restart", ["web-game-playtest"]],
+  ["add a double jump to my Godot player", ["godot-2d-movement","platformer"]],
+  ["make an inventory for my Unity RPG", ["unity-scriptableobjects","rpg","save-systems"]],
+  ["build a 2D puzzle in Go with Ebitengine", ["game-loop","ebitengine-game","puzzle"]],
+  ["add player movement to my Defold game", ["defold-core","input-systems"]],
+  ["procedural dungeon roguelike in Godot", ["godot-tilemap","procedural-gen","roguelike"]],
+  ["make a cohesive pixel-art player, enemies, and tiles", ["create-game-assets"]],
+  ["how should I design save slots?", ["save-systems"]],
+  ["publish my game on itch with butler", ["itch-publish"]],
+];
+const ENGINES = { godot: "godot", gdscript: "godot", unity: "unity", unreal: "unreal", blueprint: "unreal", phaser: "phaser", pixi: "pixijs", pixijs: "pixijs", three: "threejs", threejs: "threejs", roblox: "roblox", luau: "roblox", bevy: "bevy", pygame: "pygame", love: "love2d", love2d: "love2d", defold: "defold", ebitengine: "ebitengine", ebiten: "ebitengine" };
+const STOP = new Set("the and for with my your a an to in on of it is me make add want how should can that this what into from game games like".split(" "));
+const words = (t) => t.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+const index = SKILLS.map((s) => ({ ...s, name: new Set(s.n.split("-")), text: new Set(words(s.d.split(/Not for/)[0])) }));
+
+const catalog = document.getElementById("catalog");
+const chips = new Map();
+for (const [key, label] of GROUPS) {
+  const list = SKILLS.filter((s) => s.c === key);
+  const box = document.createElement("section");
+  box.innerHTML = `<h3><span>${label}</span><span>${list.length}</span></h3><ul></ul>`;
+  for (const s of list) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = s.n; b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", () => show(s, b));
+    li.append(b); box.querySelector("ul").append(li); chips.set(s.n, b);
+  }
+  catalog.append(box);
+}
+const detail = document.getElementById("detail");
+function show(s, b) {
+  for (const c of chips.values()) c.setAttribute("aria-pressed", "false");
+  b.setAttribute("aria-pressed", "true");
+  detail.innerHTML = "";
+  const h = document.createElement("h4"); h.textContent = s.n;
+  const p = document.createElement("p"); p.textContent = s.d;
+  detail.append(h, p);
+}
+function light(names) {
+  for (const [n, c] of chips) c.classList.toggle("lit", names.includes(n));
+}
+const verdict = document.getElementById("verdict");
+function say(names, why) {
+  verdict.innerHTML = "";
+  const p = document.createElement("p");
+  if (!names.length) p.textContent = "No skill stands out from these words. The router would also look at your project files; try naming the engine or the feeling you want.";
+  else {
+    p.append("The agent would start with ");
+    names.forEach((n, i) => { const c = document.createElement("code"); c.textContent = n; p.append(c, i < names.length - 2 ? ", " : i === names.length - 2 ? " and " : "."); });
+  }
+  const w = document.createElement("p"); w.className = "why"; w.textContent = why;
+  verdict.append(p, w); light(names);
+}
+function guess(text) {
+  const ws = words(text).filter((w) => !(w in ENGINES));
+  const lower = text.toLowerCase();
+  const engine = Object.entries(ENGINES).find(([k]) => new RegExp("\\b" + k + "\\b").test(lower));
+  const whole = /\b(make|build|create)\b.*\bgame\b/.test(lower) && !/\b(my|the)\b.*\bgame\b/.test(lower);
+  const scored = index.map((s) => {
+    let score = 0;
+    for (const w of ws) { if (s.name.has(w)) score += 3; else if (s.text.has(w)) score += 1; }
+    if (engine && s.n.startsWith(engine[1]) && score > 0) score += 2;
+    return [s.n, score];
+  }).filter(([, v]) => v >= 3).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n);
+  if (engine && !scored.some((n) => n.startsWith(engine[1]))) {
+    const own = index.filter((s) => s.n.startsWith(engine[1]));
+    const base = own.find((s) => /core|scripting|gdscript|game$|luau|ecs|blueprints|scene-setup/.test(s.n)) ?? own[0];
+    if (base) scored.push(base.n);
+  }
+  if (whole && !scored.includes("game-loop")) scored.unshift("game-loop");
+  return scored.slice(0, 4);
+}
+const ex = document.getElementById("examples");
+for (const [text, names] of EXAMPLES) {
+  const li = document.createElement("li"); const b = document.createElement("button");
+  b.type = "button"; b.textContent = text; b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => {
+    for (const o of ex.querySelectorAll("button")) o.setAttribute("aria-pressed", "false");
+    b.setAttribute("aria-pressed", "true");
+    document.getElementById("prompt").value = text;
+    say(names, "This answer comes from the pack's README table.");
+  });
+  li.append(b); ex.append(li);
+}
+document.getElementById("ask").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = document.getElementById("prompt").value.trim();
+  if (!text) return;
+  for (const o of ex.querySelectorAll("button")) o.setAttribute("aria-pressed", "false");
+  const hit = EXAMPLES.find(([t]) => t.toLowerCase() === text.toLowerCase());
+  if (hit) say(hit[1], "This answer comes from the pack's README table.");
+  else say(guess(text), "A rough word match against each skill's description. The real router also reads your project files, so it can pick differently.");
+});
+</script>
+</body>
+</html>
