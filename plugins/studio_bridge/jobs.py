@@ -23,8 +23,13 @@ def now():
 class JobStore:
     most_loading_seconds = 3600  # time spent loading or downloading models that doesn't count
     least_seconds = 60  # a job always gets this long after a restart
+    quiet_seconds = 180  # no news from Deepy and an idle GPU for this long means it is stuck
+    grace_seconds = 30  # how long Deepy gets to stop when asked; after that only a restart of WanGP helps
+    most_hangs = 2
 
-    def __init__(self, root, get_deepy, read_settings, models_used, finishers, gpu=lambda: "unknown"):
+    def __init__(self, root, get_deepy, read_settings, models_used, finishers, gpu=lambda: "unknown", gpu_idle=lambda: False, restart=lambda: False, record=lambda path, about: None):
+        self.gpu_idle, self.restart, self.record = gpu_idle, restart, record
+        self.stuck = ""  # why no job can run until WanGP is restarted
         self.root, self.get_deepy = Path(root), get_deepy
         self.read_settings, self.models_used, self.finishers, self.gpu = read_settings, models_used, finishers, gpu
         (self.root / "jobs").mkdir(parents=True, exist_ok=True)
@@ -39,6 +44,8 @@ class JobStore:
         for job in self.jobs.values():
             if job["state"] == "running":  # WanGP stopped mid-job: continue the same Deepy session
                 job["state"], job["resume"] = "queued", True
+                if not self._made(job):
+                    job["worked"] = 0  # nothing to fall back on, so it gets its full time again
                 self.note(job, "WanGP restarted; continuing this job")
         self.thread = threading.Thread(target=self._work, daemon=True, name="studio-bridge")
 
@@ -114,7 +121,7 @@ class JobStore:
 
     def public(self, job):
         with self.lock:
-            hidden = ("media", "instructions", "resume", "cancel")
+            hidden = ("media", "instructions", "resume", "cancel", "salvage")
             shown = {key: value for key, value in job.items() if key not in hidden}
             shown["files"] = [{key: value for key, value in file.items() if key != "path"} for file in job["files"]]
             return json.loads(json.dumps(shown))
@@ -144,8 +151,12 @@ class JobStore:
                 self._run(job, began, before)
             except Exception as error:
                 traceback.print_exc()
-                job["state"], job["error"] = "failed", str(error) or type(error).__name__
+                with self.lock:
+                    if not self.stuck:
+                        job["state"], job["error"] = "failed", str(error) or type(error).__name__
             with self.lock:
+                if self.stuck:  # the watcher already saved what happens to this job
+                    return
                 self.running = self.deepy_job = None
                 if job["state"] != "queued":
                     if job.get("cancel") and job["state"] != "ready":
@@ -162,6 +173,10 @@ class JobStore:
         resumed = job["resume"]
         job.update(state="running", resume=False, attempts=job["attempts"] + 1, started=job["started"] or now())
         self.save(job)
+        if job.get("salvage"):
+            self.note(job, "Deepy got stuck; using the latest finished file")
+            self._finish(job, deepy)
+            return
         prompt = job["prompt"]
         if resumed:
             prompt = ("WanGP restarted while you worked on the request below. Check what is already finished in this workspace, do not repeat it, "
@@ -169,33 +184,20 @@ class JobStore:
         media = [{"path": item["path"], "reference_title": item["title"]} for item in job["media"]]
         # One conversation per job. In a shared one Deepy kept repeating an earlier model choice against its instructions.
         session = self.folder(job["id"]) / "session"
-        with deepy.run(prompt, media=media, session_dir=str(session), title=f"Studio {job['project']} {job['id']}", instructions=job["instructions"]) as running:
-            with self.lock:
-                self.deepy_job = running
-                if job.get("cancel"):
-                    running.cancel()
-            saved, timed_out, over = time.monotonic(), [], threading.Event()
-
-            def watch():
-                """End the job when its working time is used up. The first use of a model can download 20 GB, which isn't Deepy's doing."""
-                left = max(self.least_seconds, job.get("limit_minutes", 60) * 60 - job.get("worked", 0))
-                loading = self.most_loading_seconds
-                step = min(1, self.least_seconds / 4) or 0.01
-                while not over.wait(step):
-                    text = (job["progress"] or {}).get("text", "")
-                    if text.startswith(("Loading", "Downloading")) and loading > 0:
-                        loading -= step
-                    else:
-                        left -= step
-                        job["worked"] = job.get("worked", 0) + step
-                    if left <= 0:
-                        timed_out.append(True)
+        ended, why = threading.Event(), []
+        # What the watcher needs to know about Deepy: whether it began (it first waits for the user's own work) and seconds since its last news.
+        news = {"began": False, "quiet": 0}
+        try:
+            with deepy.run(prompt, media=media, session_dir=str(session), title=f"Studio {job['project']} {job['id']}", instructions=job["instructions"]) as running:
+                with self.lock:
+                    self.deepy_job = running
+                    if job.get("cancel"):
                         running.cancel()
-                        return
-
-            threading.Thread(target=watch, daemon=True).start()
-            try:
+                threading.Thread(target=self._watch, args=(job, running, ended, why, news), daemon=True, name="studio-bridge-watch").start()
+                saved = time.monotonic()
                 for event in running.events():
+                    news["quiet"] = 0
+                    news["began"] = news["began"] or event.kind != "queued"
                     if event.kind == "output":
                         self._keep(job, event.data)
                     elif event.kind == "progress" and event.data is not None:
@@ -209,15 +211,22 @@ class JobStore:
                         job["seconds"] = round(before + saved - began, 1)
                         self.save(job)
                 result = running.result()
-            finally:
-                over.set()
-            job["reply"] = (result.reply or "")[:4000]
-            for output in result.outputs:  # an edited file can change after its first event
-                self._keep(job, output)
+                job["reply"] = (result.reply or "")[:4000]
+                for output in result.outputs:  # an edited file can change after its first event
+                    self._keep(job, output)
+        finally:
+            with self.lock:  # leaving the block above can hang too, so the watcher runs until here
+                ended.set()
         with self.lock:
+            if self.stuck:
+                return
             self.deepy_job = None
+        timed_out = "limit" in why
         if job.get("cancel"):
             job["state"] = "cancelled"
+            return
+        if "quiet" in why and result.status != "done":  # it did stop when asked, so WanGP can go on without a restart
+            self._after_hang(job, False)
             return
         if result.status == "cancelled" and not timed_out:  # nobody asked for it: Deepy reports its own crashes this way
             raise RuntimeError(result.error or job["reply"][:600] or "Deepy stopped before it finished.")
@@ -228,6 +237,79 @@ class JobStore:
         if result.status == "error" and not timed_out:
             raise RuntimeError(result.error or "Deepy stopped with an error.")
         self._finish(job, deepy)
+
+    def _watch(self, job, running, ended, why, news):
+        """Stop Deepy when the job's working time is used up or when it went silent, and restart WanGP if it doesn't stop.
+        Time is counted in steps, not by the clock: the render host freezes WanGP to cool down, and that is not a hang."""
+        left = max(self.least_seconds, job.get("limit_minutes", 60) * 60 - job.get("worked", 0))
+        loading = self.most_loading_seconds
+        step = min(1, self.least_seconds / 4, self.quiet_seconds / 4, self.grace_seconds / 4) or 0.01
+        checked = 0
+        while not ended.wait(step):
+            if job.get("cancel"):
+                break
+            text = (job["progress"] or {}).get("text", "")
+            if text.startswith(("Loading", "Downloading")) and loading > 0:  # the first use of a model can download 20 GB
+                loading -= step
+                news["quiet"] = 0
+                continue
+            left -= step
+            job["worked"] = job.get("worked", 0) + step
+            if left <= 0:
+                why.append("limit")
+                break
+            news["quiet"] = news["quiet"] + step if news["began"] else 0
+            if news["quiet"] < checked:
+                checked = 0
+            if news["quiet"] - checked >= self.quiet_seconds / 12:
+                checked = news["quiet"]
+                if not self.gpu_idle():
+                    news["quiet"] = checked = 0
+                elif news["quiet"] >= self.quiet_seconds:
+                    why.append("quiet")
+                    break
+        else:
+            return
+        if "quiet" in why:
+            self._record(job, "no news from Deepy and an idle GPU")
+        running.cancel()
+        waited = 0
+        # Deepy finishes the step it is on before it stops, so a busy GPU gets longer.
+        while waited < self.grace_seconds or (waited < 10 * self.grace_seconds and not self.gpu_idle()):
+            if ended.wait(step):
+                return
+            waited += step
+        self._record(job, "Deepy did not stop when asked")
+        with self.lock:
+            if ended.is_set():
+                return
+            self.stuck = "Deepy is stuck. Restart WanGP."
+            self._after_hang(job, "limit" in why)
+        print(f"[Studio Bridge] Deepy is stuck on job {job['id']}; restarting WanGP")
+        if not self.restart():
+            print("[Studio Bridge] This WanGP can't restart itself. Restart it by hand; the jobs will continue.")
+
+    def _record(self, job, reason):
+        """Keep what WanGP was doing, to find the cause later. Never lets a failure here stop the recovery."""
+        try:
+            number = len(list(self.folder(job["id"]).glob("hang-*.txt"))) + 1
+            self.record(self.folder(job["id"]) / f"hang-{number}.txt", f"{now()} job {job['id']}: {reason}. Last progress: {job['progress']}")
+        except Exception:
+            traceback.print_exc()
+
+    def _after_hang(self, job, timed_out):
+        with self.lock:
+            job["hangs"] = job.get("hangs", 0) + 1
+            job["worked"], job["resume"], job["state"] = 0, True, "queued"
+            if job.get("cancel"):
+                job["state"], job["ended"] = "cancelled", now()
+            elif self._made(job) and (timed_out or job["hangs"] >= self.most_hangs):
+                job["salvage"] = True
+            elif job["hangs"] >= self.most_hangs:
+                job["state"], job["ended"] = "failed", now()
+                job["error"] = f"Deepy got stuck {job['hangs']} times without finishing a file."
+            self.note(job, "Deepy got stuck" + ("; trying again" if job["state"] == "queued" else ""))
+            self.save(job)
 
     def _keep(self, job, output):
         """Copy an output out of Deepy's workspace at once, with the models that made it."""

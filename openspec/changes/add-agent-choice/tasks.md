@@ -33,6 +33,13 @@
 - [x] 4.6 First-run screen: offer every supported agent, not only Claude Code
 - [x] 4.7 Browser test: switch agents in Settings, make a change with a scripted second agent, and see the switch note and an unchanged History
 
+## 4b. Models
+
+- [x] 4b.1 Pass a chosen model to every agent, for new and continued conversations
+- [x] 4b.2 Let OpenCode use the user's own model server, with the key in the keychain and the context asked from the server
+- [x] 4b.3 Run OpenCode with `--standalone`, because its background service ignores the studio's rules and model
+- [x] 4b.4 Settings: a model for the chosen agent, with the server's fields for OpenCode
+
 ## 5. Docs
 
 - [x] 5.1 install.md: the supported agents, how to install and sign in to each, and that the agent runs commands in the game's folder

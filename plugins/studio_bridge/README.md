@@ -21,6 +21,12 @@ The bridge uses WanGP's own address and password. Set a password if other people
 
 Jobs run one at a time and continue after a restart. Each result names every model that had a part in it. After Deepy finishes, the bridge cuts out sprites with BiRefNet, resizes pictures, and trims and evens out sound.
 
+## When Deepy hangs
+
+The bridge treats a job as stuck after 3 minutes with no news from Deepy and an idle GPU. It asks Deepy to stop. If Deepy doesn't stop within 30 seconds, or longer while the GPU is still busy, the bridge restarts WanGP and the jobs continue. The same happens when Deepy ignores the time limit or a cancel.
+
+A job that hangs is tried once more. After a second hang the bridge uses the latest finished file, or fails the job and moves on to the next one. Each hang leaves a `hang-N.txt` in the job's folder that shows what every thread was doing. A WanGP without its own restart can't do this; `health` then says to restart it by hand.
+
 Jobs are kept in `~/.studio-bridge`. Delete that folder while WanGP is stopped to clear them.
 
 Run its tests from the repository with `bun run test:bridge`.

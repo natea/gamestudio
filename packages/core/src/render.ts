@@ -1,7 +1,13 @@
-import type { ModelUse } from "./types.ts";
+import type { AssetType, ModelUse } from "./types.ts";
+
+export type MakerId = "wangp" | "higgsfield";
 
 /** The only door to rendering. Nothing outside a provider knows about WanGP. */
 export interface RenderProvider {
+  /** Which maker this is, kept with each job so it is always asked at the right place. Missing means WanGP. */
+  readonly maker?: MakerId;
+  /** Every file costs money, so nothing is made without the user's approval. */
+  readonly paid?: boolean;
   health(): Promise<HostHealth>;
   /** Submitting the same id again returns the original job. */
   submit(request: RenderRequest): Promise<RenderJob>;
@@ -12,6 +18,8 @@ export interface RenderProvider {
 }
 
 export interface HostHealth {
+  /** The sign-in was refused. Trying again by itself would only lock the user out. */
+  refused?: boolean;
   ready: boolean;
   /** What to change when it is not ready. */
   reason: string;
@@ -19,6 +27,10 @@ export interface HostHealth {
   gpu: string;
   /** Set when the version has not been tested. */
   warning?: string;
+  /** What is left to spend, for makers that charge per file. */
+  balance?: { credits: number; usd: number };
+  /** The most one picture costs, for makers that can tell. */
+  price?: { usd: number };
 }
 
 export interface RenderRequest {
@@ -29,6 +41,8 @@ export interface RenderRequest {
   expect: "image" | "audio" | "3d";
   finish?: { cutout?: true; resize?: { longest: number }; audio?: { trim?: boolean; peak_db?: number; format?: string } };
   media?: { name: string; title: string; data: string }[];
+  /** For makers that take a model and settings instead of written instructions. */
+  asset?: { type: AssetType; description: string; note?: string; width?: number; height?: number };
 }
 
 export interface RenderJob {

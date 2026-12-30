@@ -73,6 +73,13 @@ export async function listCheckpoints(root: string): Promise<Checkpoint[]> {
     });
 }
 
+/** Whether the game's files differ from a checkpoint. Settings, notes and the asset wish list are left out: players never get them. */
+export async function changedSince(root: string, id: string): Promise<boolean> {
+  const aside = ["studio.json", "CLAUDE.md", "README.md", "assets/plan.json"].map((file) => `:(exclude)${file}`);
+  const changed = await git(root, "diff", "--name-only", id, "--", ".", ...aside).catch(() => "unknown checkpoint");
+  return changed !== "";
+}
+
 /** Put every tracked file back to a checkpoint, then save that as a new one, so later checkpoints stay available. */
 export async function restoreCheckpoint(root: string, id: string) {
   const target = (await listCheckpoints(root)).find((one) => one.id === id);

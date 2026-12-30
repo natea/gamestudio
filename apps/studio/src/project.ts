@@ -2,7 +2,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeF
 import { basename, join } from "node:path";
 import { type AgentEvent, type AgentId, type AgentRunner, type Checks, type Limits, runRequest } from "@studio/agent-runner";
 import * as core from "@studio/core";
-import { type GameServer, serveGame } from "@studio/playtest";
+import type { ItchPage } from "@studio/itch-page";
+import { type GameServer, type Share, serveGame } from "@studio/playtest";
+import { StorePage, WRITE_PAGE } from "./store-page.ts";
 
 export interface Message {
   from: "user" | "studio" | "problem";
@@ -35,21 +37,32 @@ const ATTACHMENT_ID = /^[a-z0-9]{12}-[A-Za-z0-9._-]{1,120}$/;
 interface Conversation {
   /** The agent the session belongs to. Missing in conversations from before agents could be chosen, which were Claude Code's. */
   agent?: AgentId;
+  /** The user's own model server it was held on, when there was one. */
+  server?: string;
   session?: string;
   messages: Message[];
 }
 
 export interface Tools {
   /** The chosen coding agent, asked again for every request. */
-  agent: () => { id: AgentId; name: string; runner: AgentRunner };
+  agent: () => { id: AgentId; name: string; runner: AgentRunner; server?: string };
   /** Write the instructions and skills every agent reads, undoing any change an agent made to them. */
   guidance?: () => void;
   checks: Checks;
-  provider: () => core.RenderProvider | null;
+  provider: (type: core.AssetType, maker?: core.MakerId) => core.RenderProvider | null;
   limits: () => Limits;
   /** Start making new assets without waiting for approval. */
   makeAssets?: () => boolean;
   butler?: string;
+  itch: () => ItchPage;
+  share?: Share;
+}
+
+/** Which version of the game a release holds, and what was uploaded. */
+interface ReleaseRecord {
+  checkpoint: string;
+  name: string;
+  uploaded?: { target: string; version: string; checkpoint: string; at: string };
 }
 
 const FIRST = (description: string) => `Make the first playable version of this game:
@@ -62,9 +75,10 @@ Use placeholders for all art and sound, and list everything worth generating in 
 /** One open game. Only one thing changes it at a time. */
 export class OpenProject {
   readonly assets: core.AssetService;
+  readonly page: StorePage;
   private talk: Conversation;
   private work: {
-    kind: "request" | "assets" | "restore" | "release";
+    kind: "request" | "assets" | "restore" | "release" | "page";
     stage: string;
     log: string[];
     started: number;
@@ -79,8 +93,13 @@ export class OpenProject {
     private tools: Tools,
   ) {
     this.assets = new core.AssetService(root, tools.provider);
+    this.page = new StorePage(root, {
+      itch: tools.itch,
+      build: (signal) => tools.checks.build(root, signal),
+      playtest: () => tools.checks.playtest(root),
+    });
     this.talk = existsSync(this.talkPath) ? (core.readJson(this.talkPath) as Conversation) : { messages: [] };
-    this.server = serveGame(() => this.previewFolder, { sandbox: true });
+    this.server = serveGame(() => this.previewFolder, { sandbox: true, share: tools.share });
   }
 
   get id() {
@@ -198,11 +217,15 @@ export class OpenProject {
   private async change(request: string, label: string) {
     const agent = this.tools.agent();
     // Another agent can't continue this one's conversation. The game itself holds everything that matters.
-    if ((this.talk.agent ?? "claude") !== agent.id && this.talk.session) {
+    const another = (this.talk.agent ?? "claude") !== agent.id;
+    // A conversation from a large model can be too long for a local one, so it doesn't move between servers either.
+    if ((another || this.talk.server !== agent.server) && this.talk.session) {
       this.talk.session = undefined;
-      this.say("studio", `${agent.name} takes over from here, in a new conversation. Every earlier version is still in History.`);
+      const who = another ? `${agent.name} takes over` : `${agent.name} continues with another model`;
+      this.say("studio", `${who} from here, in a new conversation. Every earlier version is still in History.`);
     }
     this.talk.agent = agent.id;
+    this.talk.server = agent.server;
     try {
       this.tools.guidance?.();
       const result = await this.exclusive("request", "Starting", async (signal) => {
@@ -229,6 +252,14 @@ export class OpenProject {
         this.say("studio", result.summary || "Done.");
         this.makeNew();
         if (result.redo?.length) await this.redo(result.redo);
+        if (result.page) {
+          const offered = this.page.receive(result.page);
+          this.say(
+            "studio",
+            `The store page is written. Read it on the Release tab.${offered.length ? " You had changed some of it, so your words stay until you choose the new ones." : ""}`,
+          );
+          await this.takePictures();
+        }
       } else if (result.outcome === "stopped") this.say("studio", "Stopped. The game is back to the last version that worked.");
       else
         this.say(
@@ -271,9 +302,9 @@ export class OpenProject {
 
   /** Carry out the agent's requests for new versions of existing assets. Requests that can't be done are reported. */
   private async redo(requests: core.RedoRequest[]) {
-    const auto = this.tools.makeAssets?.() === true && this.tools.provider() !== null;
     for (const request of requests) {
       const asset = core.loadManifest(this.root).assets.find((one) => one.id === request.id);
+      const auto = asset !== undefined && this.makesAlone(asset.type);
       const refused = !asset
         ? `there is no asset called ${request.id}`
         : this.assets.active.some((job) => job.asset === request.id)
@@ -327,14 +358,24 @@ export class OpenProject {
     }
   }
 
+  /** Whether this type is made without asking. What costs money always waits for the user. */
+  private makesAlone(type: core.AssetType) {
+    const maker = this.tools.provider(type);
+    return this.tools.makeAssets?.() === true && maker !== null && !maker.paid;
+  }
+
   private makeNew() {
-    if (!this.tools.makeAssets?.() || !this.tools.provider()) return;
     const info = core.openProject(this.root);
     const tried = new Set(this.assets.list().map((job) => job.asset));
     const ids = core
       .loadManifest(this.root)
       .assets.filter(
-        (asset) => !asset.current && !tried.has(asset.id) && !core.unsupported(asset) && !core.modelsFor(asset.type, info).blockedBy.length,
+        (asset) =>
+          this.makesAlone(asset.type) &&
+          !asset.current &&
+          !tried.has(asset.id) &&
+          !core.unsupported(asset) &&
+          !core.modelsFor(asset.type, info).blockedBy.length,
       )
       .map((asset) => asset.id);
     if (!ids.length) return;
@@ -457,24 +498,114 @@ export class OpenProject {
     await this.recheck();
   }
 
+  async rename(name: string) {
+    await this.exclusive("assets", "Renaming the game", async () => {
+      await core.keepOutsideEdits(this.root);
+      core.renameProject(this.root, name);
+      const { name: now } = core.openProject(this.root);
+      await core.saveCheckpoint(this.root, `Renamed to ${now}`, true);
+      await this.page.renamed(now);
+    });
+  }
+
+  /** Ask the coding agent for the store page's text and for moments to picture. */
+  async writePage() {
+    this.say("user", "Write the store page, and choose moments for its pictures.");
+    await this.change(WRITE_PAGE, "Wrote the store page");
+  }
+
+  /** Problems go to the conversation, because taking pictures also follows a request. */
+  async takePictures() {
+    try {
+      const problems = await this.exclusive("page", "Taking pictures", (signal) =>
+        this.page.take(core.openProject(this.root).name, (text) => this.stage(text), signal),
+      );
+      if (problems.length) this.say("problem", `Some pictures could not be taken.\n\n${problems.join("\n")}`);
+    } catch (error) {
+      this.say("problem", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async makeCover(picture: string) {
+    await this.exclusive("page", "Making the cover", () => this.page.cover(picture, core.openProject(this.root).name));
+  }
+
+  /** Open itch.io and work out what would change. */
+  async comparePage(target: string) {
+    const { name } = core.openProject(this.root);
+    await this.exclusive("page", "Opening itch.io", (signal) => this.page.compare(target, name, (text) => this.stage(text), signal));
+  }
+
+  async savePage(confirmed: ReturnType<StorePage["confirmed"]>) {
+    const { name } = core.openProject(this.root);
+    await this.exclusive("page", "Opening itch.io", (signal) => this.page.send(confirmed, name, (text) => this.stage(text), signal));
+  }
+
+  get isBusy() {
+    return this.work !== null;
+  }
+  /** The page's text and pictures are being read, so they must not change. */
+  get isUsingPage() {
+    return this.work?.kind === "page";
+  }
+
   get releaseFolder() {
     return join(this.root, "release");
+  }
+
+  private get releasePath() {
+    return join(this.root, ".studio", "release.json");
   }
 
   async release() {
     return this.exclusive("release", "Making the release", async (signal) => {
       await core.keepOutsideEdits(this.root);
-      return core.exportRelease(this.root, this.releaseFolder, {
-        build: (root) => this.tools.checks.build(root, signal),
-        playtest: async (folder) => this.tools.checks.playtest(folder),
-      });
+      const [now] = await core.listCheckpoints(this.root);
+      const { name } = core.openProject(this.root);
+      const made = await core.exportRelease(
+        this.root,
+        this.releaseFolder,
+        {
+          build: (root) => this.tools.checks.build(root, signal),
+          playtest: async (folder) => this.tools.checks.playtest(folder),
+        },
+        this.page.textByAi,
+      );
+      const { uploaded } = await this.releaseRecord();
+      core.writeJson(this.releasePath, { checkpoint: now?.id ?? "", name, uploaded } satisfies ReleaseRecord);
+      return made;
     });
   }
 
+  /** Releases from before records were kept are matched to the newest checkpoint that was there when they were made. */
+  private async releaseRecord(checkpoints?: core.Checkpoint[]): Promise<Partial<ReleaseRecord>> {
+    if (existsSync(this.releasePath)) return core.readJson(this.releasePath) as ReleaseRecord;
+    const made = Bun.file(join(this.releaseFolder, "index.html")).lastModified;
+    const list = checkpoints ?? (await core.listCheckpoints(this.root));
+    return { checkpoint: list.find((one) => Date.parse(one.date) <= made)?.id };
+  }
+
+  private async releaseState(info: core.ProjectInfo, checkpoints: core.Checkpoint[]) {
+    const index = join(this.releaseFolder, "index.html");
+    if (!existsSync(index)) return null;
+    const { checkpoint = "", name, uploaded } = await this.releaseRecord(checkpoints);
+    return {
+      folder: this.releaseFolder,
+      made: Bun.file(index).lastModified,
+      /** The game or its name changed after this release was made. */
+      old: (name !== undefined && name !== info.name) || (await core.changedSince(this.root, checkpoint)),
+      uploaded: uploaded ? { ...uploaded, old: uploaded.checkpoint !== checkpoint } : null,
+    };
+  }
+
   async publish(target: string, version: string) {
-    return this.exclusive("release", "Uploading to itch.io", () =>
-      core.publishToItch(this.releaseFolder, target, version, this.tools.butler),
-    );
+    return this.exclusive("release", "Uploading to itch.io", async () => {
+      const published = await core.publishToItch(this.releaseFolder, target, version, this.tools.butler);
+      const { checkpoint = "", name = core.openProject(this.root).name } = await this.releaseRecord();
+      const uploaded = { target, version, checkpoint, at: new Date().toISOString() };
+      core.writeJson(this.releasePath, { checkpoint, name, uploaded } satisfies ReleaseRecord);
+      return published;
+    });
   }
 
   file(asset: string, n: number): string | null {
@@ -495,7 +626,7 @@ export class OpenProject {
     const manifest = core.loadManifest(this.root);
     const jobs = this.assets.list();
     const proposals = this.proposals();
-    const released = join(this.releaseFolder, "index.html");
+    const checkpoints = await core.listCheckpoints(this.root);
     return {
       id: this.id,
       info,
@@ -506,7 +637,7 @@ export class OpenProject {
         log: this.work.log,
         seconds: Math.round((Date.now() - this.work.started) / 1000),
       },
-      checkpoints: await core.listCheckpoints(this.root),
+      checkpoints,
       preview: existsSync(this.previewFolder) ? { url: this.server.url, build: this.preview } : null,
       assets: manifest.assets.map((asset) => ({
         ...asset,
@@ -516,9 +647,11 @@ export class OpenProject {
         job: jobs.filter((job) => job.asset === asset.id).at(-1) ?? null,
       })),
       problems: core.releaseProblems(manifest.assets, info),
-      cost: core.costSummary(jobs),
-      release: existsSync(released) ? { folder: this.releaseFolder, made: Bun.file(released).lastModified } : null,
-      disclosure: core.disclosure(info, manifest),
+      // Time at a paid service is not time on the user's own graphics card.
+      cost: core.costSummary(jobs.filter((job) => job.maker !== "higgsfield")),
+      release: await this.releaseState(info, checkpoints),
+      page: this.page.state(),
+      disclosure: core.disclosure(info, manifest, this.page.textByAi),
     };
   }
 

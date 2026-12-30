@@ -48,8 +48,10 @@ Both this and `serve.sh` pause the work when the system chip reaches 84 C and co
 
 - Start: `ssh -f spark 'cd ~/wangp && nohup setsid ./serve.sh > runs/serve.out 2>&1 < /dev/null &'`. It has the same guards as above.
 - Stop: `ssh spark '~/wangp/serve.sh stop'`. WanGP often ignores the normal signal, so after 15 seconds this forces it. Jobs are saved and continue after a restart.
-- It only listens on the Spark itself. Reach it from another computer with `ssh -N -L 127.0.0.1:7860:127.0.0.1:7860 spark`, then open http://localhost:7860.
+- It only listens on the Spark itself. Reach it from another computer with `ssh -N -L 127.0.0.1:7860:127.0.0.1:7860 spark`, then open http://localhost:7860. The tunnel ends when the connection drops, so have your system restart it (launchd on a Mac, systemd on Linux).
 - The bridge is WanGP's `plugins/studio_bridge`, turned on in `wgp_config.json`. Its jobs are in `~/.studio-bridge`.
+
+- On 2026-12-18 Deepy hung twice before bridge 0.2.0: once after finishing its answer, once right at the start of one. Both times the GPU was idle and one thread used a full processor core. A third hang, recorded by the new bridge, was inside WanGP's `restore_cache` (`shared/llm_engines/snapshot_cache.py`): a copy of Deepy's saved conversation to the GPU that never finished. Why the copy stalls is unknown, and we don't know that the first two were the same. Bridge 0.2.0 recovers by itself and records each hang in `~/.studio-bridge/jobs/<id>/hang-N.txt`; read that file first.
 
 `~/wangp/session.sh` is the older runner that stops and restarts vLLM. It has no guards, so don't use it.
 

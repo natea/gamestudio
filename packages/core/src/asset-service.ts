@@ -6,7 +6,7 @@ import { addVersion, getAsset, loadManifest } from "./manifest.ts";
 import { evaluateModels, type Finding } from "./policy.ts";
 import { openProject } from "./project.ts";
 import { buildRequest, type StyleReference } from "./prompts.ts";
-import { HostUnreachable, JobNotFound, type RenderProvider, type RenderRequest } from "./render.ts";
+import { HostUnreachable, JobNotFound, type MakerId, type RenderProvider, type RenderRequest } from "./render.ts";
 import { type AssetType, type ModelUse, StudioError } from "./types.ts";
 
 /**
@@ -20,6 +20,8 @@ export interface JobRecord {
   id: string;
   asset: string;
   type: AssetType;
+  /** Who makes it. Missing on jobs from before there was a choice, which were WanGP's. */
+  maker?: MakerId;
   state: JobState;
   note?: string;
   created: string;
@@ -50,8 +52,8 @@ export class AssetService {
 
   constructor(
     readonly root: string,
-    /** Null while no host is set up. */
-    private provider: () => RenderProvider | null,
+    /** The maker the user chose for this type, or the named one for a job it already has. Null while it is not set up. */
+    private provider: (type: AssetType, maker?: MakerId) => RenderProvider | null,
   ) {}
 
   private get path() {
@@ -76,16 +78,18 @@ export class AssetService {
 
   /** Start generating assets the user approved. */
   approve(ids: string[], note?: string, references: StyleReference[] = []): JobRecord[] {
-    if (!this.provider()) throw new StudioError("Connect a WanGP computer before generating assets.");
     const manifest = loadManifest(this.root);
     const running = new Set(this.active.map((job) => job.asset));
     const jobs = ids.map((id) => {
       const asset = getAsset(manifest, id);
       if (running.has(id)) throw new StudioError(`${id} is already being made.`);
+      const provider = this.provider(asset.type);
+      if (!provider) throw new StudioError(`Nothing is connected that can make ${id}. Connect a maker in Settings first.`);
       const job: JobRecord = {
         id: crypto.randomUUID(),
         asset: id,
         type: asset.type,
+        maker: provider.maker,
         state: "queued",
         note: note?.trim() || undefined,
         created: new Date().toISOString(),
@@ -158,8 +162,9 @@ export class AssetService {
   }
 
   private async step(job: JobRecord, bring: boolean): Promise<boolean> {
-    const provider = this.provider();
-    if (!provider) return this.disconnect(job, "No WanGP computer is connected.");
+    const maker = job.maker ?? "wangp";
+    const provider = this.provider(job.type, maker);
+    if (!provider) return this.disconnect(job, maker === "higgsfield" ? "Higgsfield is not connected" : "No WanGP computer is connected.");
     try {
       if (job.cancelling) {
         const cancelled = await provider.cancel(job.id);
@@ -193,7 +198,7 @@ export class AssetService {
       if (!bring) {
         job.state = "running";
         job.finished = true;
-        job.progress = "Finished. It is added as soon as the game is free";
+        job.progress = "It is added when the current change to the game is done";
         this.put(job);
         return false;
       }

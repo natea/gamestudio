@@ -7,6 +7,7 @@ export * from "./gemini.ts";
 export * from "./grok.ts";
 export * from "./loop.ts";
 export * from "./make.ts";
+export * from "./models.ts";
 export * from "./opencode.ts";
 export * from "./process.ts";
 export * from "./runner.ts";

@@ -1,0 +1,69 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { networkInterfaces } from "node:os";
+
+/** One more address of this computer to answer on, and the name people type for it. */
+export interface Share {
+  name: string;
+  address: string;
+}
+
+/** Tailscale's own range. It encrypts everything between its computers, so plain HTTP is safe there and nowhere else. */
+const onTailscale = (address: string) => {
+  const [a, b] = address.split(".").map(Number);
+  return a === 100 && b! >= 64 && b! < 128;
+};
+
+/** Find the address behind a Tailscale name. Anything that is not this computer's own Tailscale address is refused. */
+export async function shareOn(name: string): Promise<Share> {
+  const clean = name.trim().toLowerCase();
+  const address = isIP(clean)
+    ? clean
+    : await lookup(clean, { family: 4 }).then(
+        (found) => found.address,
+        () => "",
+      );
+  const own = Object.values(networkInterfaces()).some((all) => all?.some((one) => one.address === address));
+  if (!own || !onTailscale(address))
+    throw new Error(`${name} is not this computer's Tailscale address. Check that Tailscale is on and see its name with: tailscale status`);
+  return { name: clean, address };
+}
+
+/**
+ * Answer on this computer only, and on the shared address when there is one, both on the same port.
+ * Any other name for the address means a web page is trying to get in through its own domain, so it is refused.
+ */
+export function listen(
+  fetch: (request: Request) => Response | Promise<Response>,
+  { port = 0, share, ...options }: { port?: number; share?: Share; maxRequestBodySize?: number; idleTimeout?: number } = {},
+) {
+  const names = ["127.0.0.1", "localhost", ...(share ? [share.name, share.address] : [])];
+  const serve = (hostname: string, port: number) =>
+    Bun.serve({
+      ...options,
+      hostname,
+      port,
+      fetch(request, server) {
+        const host = request.headers.get("host");
+        if (!names.some((name) => host === `${name}:${server.port}`)) return new Response("Wrong address.", { status: 403 });
+        return fetch(request);
+      },
+    });
+  for (let left = 20; ; left--) {
+    const first = serve("127.0.0.1", port);
+    try {
+      const second = share && serve(share.address, first.port!);
+      return {
+        port: first.port!,
+        stop() {
+          void first.stop(true);
+          void second?.stop(true);
+        },
+      };
+    } catch (error) {
+      // The free port found for the first address can be in use on the second.
+      void first.stop(true);
+      if (port || !left) throw error;
+    }
+  }
+}

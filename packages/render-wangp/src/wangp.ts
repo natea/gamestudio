@@ -34,7 +34,8 @@ export class WanGPProvider implements RenderProvider {
     try {
       response = await this.call("/studio_bridge/health");
     } catch (error) {
-      if (error instanceof HostUnreachable || error instanceof StudioError) return not(error.message);
+      if (error instanceof HostUnreachable) return not(error.message);
+      if (error instanceof StudioError) return { ...not(error.message), refused: true };
       throw error;
     }
     const found = (await response.json().catch(() => null)) as {

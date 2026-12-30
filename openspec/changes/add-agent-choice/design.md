@@ -66,6 +66,21 @@ Each adapter lists the variables its agent needs: Claude Code keeps the current 
 
 Each adapter is tested against a small fake program that replays a recorded event stream from that agent: a normal run, a refused command, a run that edits a protected file, and an error. A live test for each agent runs only when `STUDIO_LIVE_AGENT=<id>` is set, the same way the WanGP live test works today.
 
+### 8. Models and the user's own server
+
+Every agent takes `--model`, so a name is passed on as typed. Only OpenCode gets a server setting, because it accepts any OpenAI-style provider through the config file the studio already writes. The provider is always called `studio/chosen`, so model names with slashes or colons need no escaping, and the key travels in an environment variable instead of the file.
+
+OpenCode 2 hands runs to a background service that doesn't read the caller's `OPENCODE_CONFIG`. The studio's permission rules were therefore not applied either. Every run now uses `--standalone`.
+
+On this machine the user's own skills, plugins and instructions made the system prompt 112,000 characters, which overflowed a 32,768-token context. Runs on the user's own server leave them out, which brought it to 52,000.
+
+That is still about 16,000 tokens. A trial build on Qwen4 35B with a 32,768-token context summarized after every step and wrote nothing in 12 minutes. With 65,536 it wrote the game and passed the build within minutes. The studio therefore refuses a model server that gives less than 65,536, or that doesn't say and the user hasn't either.
+
+The same trial showed three more things, now fixed for every OpenCode run:
+- Code Mode offers worktrees, automations, and picture and video generation. It is denied.
+- zsh reads startup files for every command, and on a Mac set up with nix-darwin they reset `PATH`, so `playtest` wasn't found. Commands run with `/bin/sh`.
+- The model kept retrying refused commands. The game's instructions now name the commands that are allowed.
+
 ## Risks / Trade-offs
 
 - [Headless flags change often between agent releases] → Pin a tested version per agent in the registry, warn in Settings when the installed version is older, and keep the recorded-stream tests so a format change fails loudly.

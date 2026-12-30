@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { CliRunner, PROTECTED, type RunnerOptions, type Stream, toolFrom } from "./cli.ts";
 import type { AgentRun } from "./runner.ts";
 
@@ -23,9 +24,15 @@ export class ClaudeRunner extends CliRunner {
       ...["--tools", "Read,Edit,Write,Glob,Grep,Bash,Skill"],
       ...["--allowedTools", "Bash(bun run build),Bash(playtest),Bash(ls:*),Skill"],
       ...["--disallowedTools", [...PROTECTED.map((path) => `Edit(./${path})`), "Bash(git:*)"].join(",")],
+      ...this.modelArgs(),
       ...(options.session ? ["--resume", options.session] : []),
     ];
-    return { args, input: options.prompt };
+    // Claude Code reads this file before every command.
+    return {
+      args,
+      input: options.prompt,
+      env: process.platform === "win32" ? undefined : { CLAUDE_ENV_FILE: join(this.tools, "path.sh") },
+    };
   }
 
   protected read(event: Record<string, unknown>, stream: Stream) {

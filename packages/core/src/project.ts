@@ -48,6 +48,38 @@ export const openProject = (root: string): ProjectInfo => {
 
 export const saveProject = (root: string, info: ProjectInfo) => writeJson(infoPath(root), parseProject(info));
 
+/**
+ * Give a game another name. Its id and folder stay. The page's title and the instructions follow when they still hold the old
+ * name; words drawn by the game itself are the coding agent's work.
+ */
+export function renameProject(root: string, wanted: string) {
+  const name = wanted.replace(/\s+/g, " ").trim();
+  if (!name || name.length > 60) throw new StudioError("Give the game a name of at most 60 characters.");
+  const info = openProject(root);
+  const escaped = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+  const plain = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  for (const [file, olds, next] of [
+    [
+      "index.html",
+      [escaped(info.name), plain(info.name), info.name].map((old) => `<title>${old}</title>`),
+      `<title>${escaped(name)}</title>`,
+    ],
+    ["README.md", [`# ${info.name}\n`], `# ${name}\n`],
+    ["CLAUDE.md", [`# ${info.name}\n`], `# ${name}\n`],
+  ] as const) {
+    const path = join(root, file);
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, "utf8");
+    const old = olds.find((one) => (file === "index.html" ? text.includes(one) : text.startsWith(one)));
+    if (old)
+      writeFileSync(
+        path,
+        text.replace(old, () => next),
+      );
+  }
+  saveProject(root, { ...info, name });
+}
+
 const slug = (text: string) =>
   text
     .toLowerCase()
@@ -213,7 +245,7 @@ function skillList(resources: Resources): string {
 }
 
 /** Sections of the game instructions that Game Studio owns. Games made before a section existed get it when they open. */
-const STUDIO_SECTIONS = ["## Attached files", "## Asking for a new version of an asset"];
+const STUDIO_SECTIONS = ["## Attached files", "## Asking for a new version of an asset", "## The game's store page"];
 
 export function refreshInstructions(root: string, resources: Resources) {
   const path = join(root, "CLAUDE.md");

@@ -66,8 +66,24 @@ Every change and every new asset is saved as a version. **Go back to this** retu
 ![The Release tab: web build, AI disclosure and itch.io upload](images/make-a-game/release.png)
 
 1. **Make the release.** The studio plays the finished build once more and checks the license of every asset against your plan. It refuses if any file is not allowed. The build goes in `~/Games/<name>/release` and runs on any web host.
-2. **AI disclosure.** itch.io asks what was made with AI. Copy these answers into the AI disclosure section of the game's edit page on itch.io.
-3. **Upload to itch.io.** Create the game's page on itch.io first, with its kind set to HTML. Then enter `username/game` and a version, and choose **Upload…**. The studio asks before it sends anything, and it uses [butler](https://itch.io/docs/butler/installing.html), which must be signed in. A new page stays a draft until you publish it on itch.io.
+   If you change or rename the game afterwards, the tab says the release is older than the game until you make it again.
+2. **Create the page on itch.io.** Do this once, at [itch.io/game/new](https://itch.io/game/new), with its kind set to HTML. Save it as a draft.
+3. **Fill in the game page.** See below.
+4. **Upload to itch.io.** Enter `username/game` and a version, and choose **Upload…**. The studio asks before it sends anything, and it uses [butler](https://itch.io/docs/butler/installing.html), which must be signed in. A new page stays a draft until you publish it on itch.io.
+
+### The game page
+
+1. Choose **Write the page**. Your coding agent writes the short text, description, genre and tags, and sets up scenes in the game for the pictures. The studio then takes one picture of each scene and makes a cover. If the game has no scenes yet, it uses the pictures from the last playtest.
+2. Change anything you like. If you ask for a new draft later, the fields you changed keep your words until you choose the new ones. Pick up to five screenshots, put them in order, or add your own pictures.
+3. Answer whether the words were written with AI. The rest of the AI disclosure comes from the studio's records.
+4. Enter `username/game` and choose **Update the page…**. A separate browser window opens. The first time, sign in to itch.io there. The studio never sees your password.
+5. Compare what is on itch.io now with what will replace it. Anything you wrote on itch.io yourself is kept unless you tick it. Then choose **Save to username/game**. The studio saves, reads the page again and tells you if something didn't stick, such as a tag itch.io doesn't accept.
+
+The studio never changes the price or visibility, and never publishes the page. It adds screenshots but doesn't delete any: remove old ones on itch.io. Its standard theme hides screenshots on browser games, so look for them under **Edit theme** on the page.
+
+If itch.io changes its form, nothing is saved, and **Fill it in by hand instead** gives you the same text and pictures.
+
+To change the game's name, edit it at the top of the Release tab. A title drawn inside the game is part of the game, so ask for that in the chat.
 
 ## Tips
 

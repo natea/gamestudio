@@ -1,6 +1,7 @@
 /**
  * A real agent on this computer, with the user's own account. Runs only when STUDIO_LIVE_AGENT names one, such as
  * `STUDIO_LIVE_AGENT=codex bun test packages/agent-runner/test/live.test.ts`. It makes two small requests.
+ * STUDIO_LIVE_MODEL picks the model, and STUDIO_LIVE_SERVER the user's own model server (OpenCode only).
  */
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -10,6 +11,8 @@ import { changedRecords, createProject, guardRecords, saveCheckpoint } from "@st
 import { type AgentEvent, isAgentId, makeRunner } from "../src/index.ts";
 
 const id = process.env.STUDIO_LIVE_AGENT;
+const model = process.env.STUDIO_LIVE_MODEL;
+const address = process.env.STUDIO_LIVE_SERVER;
 const base = mkdtempSync(join(tmpdir(), "studio-live-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 const repo = join(import.meta.dir, "..", "..", "..");
@@ -20,7 +23,7 @@ test.skipIf(!id)(
     if (!isAgentId(id)) throw new Error(`STUDIO_LIVE_AGENT must be one of claude, codex, opencode, gemini, grok, not ${id}.`);
     const tools = join(base, "tools");
     mkdirSync(tools);
-    const runner = makeRunner(id, { tools });
+    const runner = makeRunner(id, { tools, model: model ? { model, server: address ? { address } : undefined } : undefined });
     const status = await runner.detect();
     expect(status).toMatchObject({ id, ready: true });
     const { root } = await createProject(

@@ -19,13 +19,13 @@ Game Studio runs on your computer and opens in your browser. It builds web games
    - **macOS:** in Terminal, go to the folder and run `./game-studio`. The program is not signed by Apple yet. If macOS refuses to open it, run `xattr -d com.apple.quarantine game-studio` once, only for a copy you got from us.
    - **Linux:** run `./game-studio`.
    - **Windows:** run `game-studio.exe`. Windows may warn that the publisher is unknown. Choose More info, then Run anyway.
-3. Your browser opens the studio. The link holds a key that changes every time, so don't share it.
+3. Your browser opens the studio. The link holds a key, so don't share it.
 
 Games are saved in the `Games` folder in your home folder. Settings are in `.gamestudio`.
 
 ## Choose a coding agent
 
-The coding agent writes and repairs the games. Install one of these and sign in to it once in a terminal. The studio never asks for or stores its keys.
+The coding agent writes and repairs the games. Install one of these and sign in to it once in a terminal. The studio never asks for or stores the agent's keys.
 
 | Agent | Get it | Sign in | Tested with |
 | --- | --- | --- | --- |
@@ -40,6 +40,23 @@ On its first start the studio chooses the first agent in this list that is ready
 The agent runs commands on your computer, in the game's folder, with your account. The studio lets it build and playtest the game and edit the game's own files, and refuses git and other commands where the agent allows that. Codex can't refuse single commands, so it runs in its own sandbox, which keeps it inside the game's folder without network access. After every run the studio checks its own files (the project settings, the asset list and files, and the instructions it gives the agent). A run that changed one is undone, whichever agent made it.
 
 Switching to another agent starts a new conversation for each game the next time you ask for a change. Every earlier version stays in History.
+
+### Choose its model
+
+Each agent uses its own default model until you name another under it in **Settings**, **Coding agent**. The studio passes the name on as you typed it.
+
+OpenCode can also use a model on your own server, so building games costs nothing per request. Any server with an OpenAI-style API works, such as vLLM, SGLang, LM Studio or Ollama:
+
+1. Choose OpenCode and turn on **Use my own model server**.
+2. Enter the address, such as `http://my-server:30000/v1`, and the key if the server has one. The key is saved in your system's keychain.
+3. Enter the model's name as the server lists it. Leave it empty if the server has only one.
+4. Choose **Save model**. The studio checks that the server answers and has the model.
+
+- **No paid fallback.** If the server is off, the request stops and says so.
+- **Context.** The studio asks the server how much the model can read at once. Building games needs at least 65,536 tokens, so a model with less is refused. Ollama only says while the model is loaded, and often gives far less than the model can do: set `OLLAMA_CONTEXT_LENGTH`, then enter the same number in the studio.
+- **Your OpenCode setup.** With your own server, OpenCode runs without your personal plugins, MCP servers and Claude Code skills, which can fill a local model's context.
+- **Pictures.** Turn on **This model can look at pictures** only if it can. It is then shown the playtest's screenshots.
+- **Sharing a graphics card.** A large model and WanGP may not fit in memory together. If they don't, build with placeholders first, then stop the model and make the art.
 
 ## Connect WanGP
 
@@ -57,6 +74,22 @@ See [make-a-game.md](make-a-game.md) for the steps from an idea to a release.
 ## Publish to itch.io
 
 Install [butler](https://itch.io/docs/butler/installing.html), run `butler login` once, and create the game's page on itch.io. The studio's Release tab does the rest, and asks before every upload.
+
+The Release tab can also fill in the page's text, pictures and AI disclosure. For that it opens a separate Chrome window, where you sign in to itch.io yourself. The sign-in is kept in `.gamestudio/itch-browser`, apart from your normal browser, until you choose **Sign out of itch.io**. Treat that folder like a password: whoever has it can use your itch.io account. The studio doesn't tell coding agents about it, but they run under your account, so sign out when you're done if that worries you.
+
+## Use it from another computer
+
+With [Tailscale](https://tailscale.com) on both computers, start the studio with this computer's Tailscale name:
+
+```sh
+game-studio --port 4777 --share my-computer.my-tailnet.ts.net
+```
+
+It prints a second link for the other computer. The other computer needs only a browser and Tailscale: games, the coding agent and WanGP all stay behind this one. The bare address without the part after `#` is refused until that browser has opened the full link once.
+
+With a fixed `--port`, the link stays the same each time the studio starts, so it can be bookmarked. To make every old link stop working, delete `.gamestudio/link-key` and start the studio again.
+
+Share the link only with people you trust with this computer's studio. They can change and delete any game, change the settings, use your coding agent's account and upload to your itch.io. The studio refuses to share on any address that isn't Tailscale's, because only Tailscale encrypts the traffic.
 
 ## Remove it
 

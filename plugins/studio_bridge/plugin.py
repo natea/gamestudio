@@ -3,15 +3,18 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+import traceback
 from pathlib import Path
 
 from shared.utils.plugins import WAN2GPPlugin
 
+from .diagnose import gpu_idle, record
 from .finish import cutout, resize, tidy_audio
 from .jobs import JobStore
 from .provenance import models_used, read_settings
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 TEMPLATE = "Studio TRELLIS.2 + TRELLIS.2 Texture.json"
 
 
@@ -20,6 +23,24 @@ def gpu_name():
         return subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True, timeout=10).stdout.splitlines()[0].strip()
     except (OSError, IndexError, subprocess.TimeoutExpired):
         return "unknown"
+
+
+def restart():
+    """Restart WanGP the way its own Restart button does. False when this WanGP version has no such restart."""
+    try:
+        from installation.restart import request_restart
+    except ImportError:
+        return False
+    # Saving the user's queue can block on whatever is stuck, so the process ends after this long regardless. 42 asks WanGP's launcher for a new start.
+    fallback = threading.Timer(20, lambda: os._exit(42))
+    fallback.daemon = True
+    fallback.start()
+    try:
+        getattr(sys.modules.get("__main__"), "restart_application", request_restart)()
+    except Exception:
+        traceback.print_exc()
+        request_restart()
+    return True
 
 
 class StudioBridgePlugin(WAN2GPPlugin):
@@ -48,6 +69,7 @@ class StudioBridgePlugin(WAN2GPPlugin):
                 state["reason"] = deepy.unavailable_reason
         except RuntimeError as error:
             state["reason"] = str(error)
+        state["reason"] = self.store.stuck or state["reason"]
         state["ready"] = not state["reason"]
         return state
 
@@ -58,7 +80,8 @@ class StudioBridgePlugin(WAN2GPPlugin):
         self.gpu = gpu_name()
         root = Path(os.environ.get("STUDIO_BRIDGE_DIR") or Path.home() / ".studio-bridge")
         finishers = {"cutout": (cutout, ".png", True), "resize": (resize, None, False), "audio": (tidy_audio, ".wav", False)}
-        self.store = JobStore(root, lambda: self.deepy, read_settings, models_used, finishers, gpu=lambda: self.gpu)
+        self.store = JobStore(root, lambda: self.deepy, read_settings, models_used, finishers, gpu=lambda: self.gpu,
+                              gpu_idle=gpu_idle, restart=restart, record=record)
         self.store.start()
         app = FastAPI(title="Studio Bridge", docs_url=None, redoc_url=None, openapi_url=None)
 

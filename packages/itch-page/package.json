@@ -1,0 +1,10 @@
+{
+  "name": "@studio/itch-page",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@studio/core": "workspace:*",
+    "@studio/playtest": "workspace:*"
+  }
+}

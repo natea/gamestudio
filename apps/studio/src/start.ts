@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { buildGame, makeRunner } from "@studio/agent-runner";
 import type { Resources } from "@studio/core";
-import { playtestCommand } from "@studio/playtest";
+import { playtestCommand, shareOn } from "@studio/playtest";
 import { Home } from "./home.ts";
 import { serveStudio } from "./server.ts";
 import { Studio } from "./studio.ts";
@@ -11,6 +11,7 @@ const HELP = `Game Studio
   game-studio               Start the studio and open it in your browser
   --port <number>           Use a fixed port
   --no-open                 Do not open a browser
+  --share <name>            Also let your other Tailscale computers in, at this computer's Tailscale name
   --version                 Show the version
 
 Settings are kept in ~/.gamestudio, or in GAMESTUDIO_HOME when that is set.`;
@@ -22,6 +23,7 @@ export async function start(version: string, command: string[], resources: (home
     options: {
       port: { type: "string" },
       "no-open": { type: "boolean" },
+      share: { type: "string" },
       version: { type: "boolean" },
       help: { type: "boolean" },
       playtest: { type: "string" },
@@ -31,13 +33,23 @@ export async function start(version: string, command: string[], resources: (home
   if (values.version) return console.log(version);
   if (values.playtest) process.exit(await playtestCommand(values.playtest, (root) => buildGame(root)));
 
+  const share = values.share
+    ? await shareOn(values.share).catch((error: Error) => {
+        console.error(error.message);
+        process.exit(1);
+      })
+    : undefined;
   const home = new Home();
   const { ui, ...files } = await resources(home);
   const tools = home.tools(command);
-  const studio = new Studio({ home, resources: files, runner: (id) => makeRunner(id, { tools }) });
+  const studio = new Studio({ home, resources: files, share, runner: (id, model) => makeRunner(id, { tools, model }) });
   await studio.start();
-  const server = serveStudio(studio, ui, { port: Number(values.port ?? 0) });
+  const server = serveStudio(studio, ui, { port: Number(values.port ?? 0), share, token: home.linkKey() });
   console.log(`Game Studio is running. Open this link, and keep it to yourself:\n\n  ${server.url}\n\nPress Ctrl+C to stop.`);
+  if (server.shared)
+    console.log(
+      `From your other Tailscale computers:\n\n  ${server.shared}\n\nWhoever has this link can do everything you can in the studio, with your coding agent's account.`,
+    );
   if (!values["no-open"]) open(server.url);
   const stop = () => {
     studio.stop();

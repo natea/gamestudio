@@ -18,7 +18,7 @@ export class CodexRunner extends CliRunner {
 
   protected start(options: AgentRun) {
     // The user's own config and rules are left out: a game must not depend on this user's setup. The sign-in still works.
-    const own = ["--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check"];
+    const own = ["--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", ...this.modelArgs()];
     const args = options.session
       ? ["exec", "resume", ...own, "-c", 'sandbox_mode="workspace-write"', options.session, "-"]
       : ["exec", ...own, "--sandbox", "workspace-write", "-"];

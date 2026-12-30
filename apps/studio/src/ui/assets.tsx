@@ -113,13 +113,19 @@ function Media({ path, type, format, label }: { path: string; type: string; form
 
 export function Assets({
   state,
-  hostReady,
+  makes,
+  paid,
+  price,
   askFirst,
   refresh,
   connect,
 }: {
   state: ProjectState;
-  hostReady: boolean;
+  /** The types something is connected for. */
+  makes: string[];
+  /** The types that cost money each time, and the most one of them costs, when that is known. */
+  paid: string[];
+  price?: number;
   /** The user approves each asset before it is made. */
   askFirst: boolean;
   refresh: () => void;
@@ -131,7 +137,10 @@ export function Assets({
   const open = state.assets.filter(
     (asset) => (asset.proposal || (!asset.current && !asset.problem)) && !asset.needs.length && !ACTIVE.includes(asset.job?.state ?? ""),
   );
-  const chosen = open.filter((asset) => !left.includes(asset.id)).map((asset) => asset.id);
+  const makeable = open.filter((asset) => makes.includes(asset.type));
+  const picked = makeable.filter((asset) => !left.includes(asset.id));
+  const chosen = picked.map((asset) => asset.id);
+  const charged = picked.filter((asset) => paid.includes(asset.type)).length;
   const held = state.assets.filter((asset) => !asset.current && (asset.problem || asset.needs.length)).length;
   const proposed = open.filter((asset) => asset.proposal).length;
   const placeholders = open.length - proposed;
@@ -140,6 +149,12 @@ export function Assets({
         placeholders ? `${placeholders} still ${placeholders === 1 ? "uses" : "use"} a placeholder.` : "",
         proposed ? `${proposed} new ${proposed === 1 ? "version is" : "versions are"} proposed.` : "",
         askFirst ? "Nothing is made until you approve it." : "",
+        makeable.length && makeable.length < open.length ? `Connect WanGP to make the other ${open.length - makeable.length}.` : "",
+        charged
+          ? price
+            ? `Higgsfield charges up to about $${(charged * price).toFixed(3)} for these.`
+            : "Higgsfield charges for these."
+          : "",
       ]
         .filter(Boolean)
         .join(" ")
@@ -156,7 +171,7 @@ export function Assets({
           <p>{summary}</p>
         </div>
         {open.length > 0 &&
-          (hostReady ? (
+          (makeable.length ? (
             <button
               type="button"
               class="main"
@@ -173,7 +188,7 @@ export function Assets({
             </button>
           ) : (
             <button type="button" onClick={connect}>
-              Connect WanGP to make them
+              Connect WanGP or Higgsfield to make them
             </button>
           ))}
       </header>
@@ -184,9 +199,9 @@ export function Assets({
             key={asset.id}
             asset={asset}
             state={state}
-            hostReady={hostReady}
+            hostReady={makes.includes(asset.type)}
             refresh={refresh}
-            chosen={open.includes(asset) ? chosen.includes(asset.id) : null}
+            chosen={makeable.includes(asset) ? chosen.includes(asset.id) : null}
             toggle={() => toggle(asset.id)}
           />
         ))}
@@ -287,7 +302,9 @@ function AssetRow(props: {
           <p>{asset.description}</p>
           <p class="purpose">{asset.purpose}</p>
         </div>
-        {job && job.state !== "ready" && <span class={`tag ${job.state}`}>{STATE[job.state]}</span>}
+        {job && job.state !== "ready" && (
+          <span class={`tag ${job.state}`}>{job.finished && job.state === "running" ? "Made, not added yet" : STATE[job.state]}</span>
+        )}
       </header>
       {asset.problem && <p class="note warn">{asset.problem}</p>}
       {asset.proposal && (

@@ -1,21 +1,23 @@
 import { realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
+import { listen, type Share } from "./listen.ts";
 
 /**
  * What a game may do: load its own files and nothing else. No other address, no form, no popup.
  * Browsers have no working switch for WebRTC, so a hostile game could still send packets out, but it has no studio data to send.
  * The sandbox gives it an origin of its own, so it has no access to the studio's storage or cookies.
+ * Safari, and every browser on an iPhone, then no longer counts the game's files as 'self', so `own` names their address too.
  */
-const policy = (sandbox: boolean) =>
+const policy = (own: string, sandbox: boolean) =>
   [
     "default-src 'none'",
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
-    "media-src 'self' data: blob:",
-    "font-src 'self' data:",
-    "connect-src 'self' data: blob:",
-    "worker-src 'self' blob:",
+    `script-src 'self' ${own} 'unsafe-inline' 'wasm-unsafe-eval' blob:`,
+    `style-src 'self' ${own} 'unsafe-inline'`,
+    `img-src 'self' ${own} data: blob:`,
+    `media-src 'self' ${own} data: blob:`,
+    `font-src 'self' ${own} data:`,
+    `connect-src 'self' ${own} data: blob:`,
+    `worker-src 'self' ${own} blob:`,
     "form-action 'none'",
     "base-uri 'none'",
     "object-src 'none'",
@@ -30,19 +32,14 @@ export interface GameServer {
 }
 
 /** Serves one folder of a built game on its own port. `folder` is read on every request, so it can change. */
-export function serveGame(folder: () => string | null, options: { port?: number; sandbox?: boolean } = {}): GameServer {
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: options.port ?? 0,
-    fetch(request) {
-      const { pathname, port } = new URL(request.url);
-      const host = request.headers.get("host");
-      // Refuse other names for this address, so a web page can't reach it through its own domain.
-      if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return new Response("Wrong address.", { status: 403 });
+export function serveGame(folder: () => string | null, options: { port?: number; sandbox?: boolean; share?: Share } = {}): GameServer {
+  const { port, stop } = listen(
+    (request) => {
+      const { pathname, origin } = new URL(request.url);
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Not allowed.", { status: 405 });
       const root = folder();
       const headers: Record<string, string> = {
-        "content-security-policy": policy(options.sandbox ?? false),
+        "content-security-policy": policy(origin, options.sandbox ?? false),
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
@@ -54,9 +51,9 @@ export function serveGame(folder: () => string | null, options: { port?: number;
       if (!file) return new Response("Not found.", { status: 404, headers });
       return new Response(Bun.file(file), { headers });
     },
-  });
-  const port = server.port!;
-  return { port, url: `http://127.0.0.1:${port}/`, stop: () => void server.stop(true) };
+    { port: options.port, share: options.share },
+  );
+  return { port, url: `http://127.0.0.1:${port}/`, stop };
 }
 
 function find(root: string, pathname: string): string | null {

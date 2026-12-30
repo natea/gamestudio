@@ -24,6 +24,7 @@ export class GrokRunner extends CliRunner {
       ...["--output-format", "stream-json"],
       // The game's folder holds its own instructions and limits.
       "--trust",
+      ...this.modelArgs(),
       ...(options.session ? ["--resume", options.session] : []),
       // After --, a prompt that starts with a dash is still the prompt.
       "--",

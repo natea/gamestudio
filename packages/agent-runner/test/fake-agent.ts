@@ -24,7 +24,14 @@ else if (agent === "opencode" && args[0] === "auth") out(existsSync(join(here, "
 else {
   const stdin = await Bun.stdin.text();
   const calls = existsSync(join(here, "calls.json")) ? JSON.parse(readFileSync(join(here, "calls.json"), "utf8")) : [];
-  calls.push({ args, prompt: stdin, env: Object.keys(process.env), cwd: process.cwd() });
+  calls.push({
+    args,
+    prompt: stdin,
+    env: Object.keys(process.env),
+    knowsItch: Object.values(process.env).join().includes("itch-browser"),
+    shell: process.env.SHELL,
+    cwd: process.cwd(),
+  });
   writeFileSync(join(here, "calls.json"), JSON.stringify(calls));
   const scenario = existsSync(join(here, "scenario")) ? readFileSync(join(here, "scenario"), "utf8").trim() : "normal";
   // What the recorded run did to the files.

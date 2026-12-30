@@ -282,6 +282,24 @@ describe("asset jobs", () => {
     expect(chest.versions[0]!.provenance.models.map((one) => one.role)).toEqual(["generation", "texturing", "reference image generation"]);
   });
 
+  test("each type goes to its own maker, and a job stays with the maker it started with", async () => {
+    core.planAssets(root, [plan("fox"), plan("theme", "music")]);
+    const wangp = new FakeProvider();
+    const cloud = Object.assign(new FakeProvider(), { maker: "higgsfield" as const });
+    let pictures: core.MakerId = "higgsfield";
+    const service = new core.AssetService(root, (type, has) =>
+      (has ?? (type === "sprite" ? pictures : "wangp")) === "higgsfield" ? cloud : wangp,
+    );
+    service.approve(["fox", "theme"]);
+    pictures = "wangp";
+    for (let i = 0; i < 3; i++) await service.tick();
+    expect(service.list().map((job) => [job.maker, job.state])).toEqual([
+      ["higgsfield", "ready"],
+      [undefined, "ready"],
+    ]);
+    expect([cloud, wangp].map((host) => [...host.jobs.values()].map((job) => job.request.expect))).toEqual([["image"], ["audio"]]);
+  });
+
   test("a lost reply or a studio restart never generates twice", async () => {
     const { host, service } = start();
     host.loseNextReply = true;

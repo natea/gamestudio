@@ -1,16 +1,26 @@
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type AgentId, isAgentId } from "@studio/agent-runner";
 import { readJson, writeJson } from "@studio/core";
 
+export interface SavedModel {
+  model: string;
+  server?: { address: string; networkIsPrivate: boolean; context?: number; sees?: boolean };
+}
+
 export interface Settings {
   projects: string;
   /** The coding agent that builds the games. Missing only on a new install, until the studio picks the first one that is ready. */
   agent?: AgentId;
+  /** The model each agent uses, when it is not the agent's own default. A server's key is in the keychain. */
+  models?: Partial<Record<AgentId, SavedModel>>;
   host?: { address: string; networkIsPrivate: boolean };
   /** The user chose to start without a render host. */
   hostSkipped?: boolean;
+  /** Who makes images, sprites and textures. WanGP when missing. The Higgsfield key is in the keychain. */
+  pictures?: "higgsfield";
   repairs: number;
   minutes: number;
   /** Wait for the user to approve each asset, for example when every job costs money. Off by default. */
@@ -56,6 +66,22 @@ export class Home {
     writeJson(this.path, settings);
   }
 
+  /** The key in the studio's link. It is kept, so the link still works after a restart. Deleting the file makes a new one. */
+  linkKey(): string {
+    const path = join(this.folder, "link-key");
+    const saved = existsSync(path) ? readFileSync(path, "utf8").trim() : "";
+    if (/^[\w-]{32,}$/.test(saved)) return saved;
+    const key = randomBytes(24).toString("base64url");
+    writeFileSync(path, key, { mode: 0o600 });
+    chmodSync(path, 0o600);
+    return key;
+  }
+
+  /** The browser profile the user signs in to itch.io with. It holds a live session, so it is never given to a game or an agent. */
+  get itchBrowser() {
+    return join(this.folder, "itch-browser");
+  }
+
   /** Small commands the coding agent may run: `bun` and `playtest`. Both are this program. */
   tools(command: string[]): string {
     const folder = join(this.folder, "bin");
@@ -69,6 +95,8 @@ export class Home {
       writeFileSync(join(folder, name), script);
       chmodSync(join(folder, name), 0o755);
     }
+    // A login shell can reset the PATH the agent was started with, so this puts the folder back in front.
+    writeFileSync(join(folder, "path.sh"), `export PATH=${quote(folder)}:"$PATH"\n`);
     if (process.platform === "win32") {
       writeFileSync(join(folder, "bun.cmd"), `@set BUN_BE_BUN=1\r\n@"${process.execPath}" %*\r\n`);
       writeFileSync(join(folder, "playtest.cmd"), `@${command.map((part) => `"${part}"`).join(" ")} --playtest "%CD%"\r\n`);

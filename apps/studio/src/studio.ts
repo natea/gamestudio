@@ -8,24 +8,38 @@ import {
   buildGame,
   type Checks,
   isAgentId,
+  isModelName,
+  LEAST_CONTEXT,
+  type ModelChoice,
   olderThan,
+  servedModels,
 } from "@studio/agent-runner";
 import * as core from "@studio/core";
-import { findChrome, playtest } from "@studio/playtest";
+import { ItchPage } from "@studio/itch-page";
+import { findChrome, playtest, type Share } from "@studio/playtest";
+import { HiggsfieldApiProvider } from "@studio/render-higgsfield";
 import { checkAddress, WanGPProvider } from "@studio/render-wangp";
-import { type Home, keychain, type SecretStore, type Settings } from "./home.ts";
+import { type Home, keychain, type SavedModel, type SecretStore, type Settings } from "./home.ts";
 import { OpenProject } from "./project.ts";
 
 export interface StudioOptions {
   home: Home;
   resources: core.Resources;
   /** The runner for each supported agent. */
-  runner: (id: AgentId) => AgentRunner;
+  runner: (id: AgentId, model?: ModelChoice) => AgentRunner;
   secrets?: SecretStore;
   checks?: Checks;
   /** Tests can supply a host. */
   connect?: (settings: { address: string; networkIsPrivate?: boolean; password?: string }) => core.RenderProvider;
+  /** Tests can supply an address for Higgsfield. */
+  higgsfieldApi?: string;
   butler?: string;
+  /** Tests can supply a stand-in for itch.io. */
+  itch?: ItchPage;
+  /** Games are then played at this address too. */
+  share?: Share;
+  /** How often the graphics computer is checked. */
+  hostSeconds?: number;
 }
 
 /** Play a project's fresh build, or a release folder as it is. */
@@ -38,6 +52,18 @@ const realChecks: Checks = {
   },
 };
 
+const keyName = (address: string) => `model ${address}`;
+const HIGGSFIELD = "higgsfield api key";
+const PICTURES: core.AssetType[] = ["image", "sprite", "texture"];
+const TYPES: core.AssetType[] = [...PICTURES, "model", "music", "sfx", "voice"];
+
+/** The same rules as the render host's address, keeping the path: `http://spark:30000` becomes `http://spark:30000/v1`. */
+function serverAddress(text: string, networkIsPrivate: boolean): string {
+  const origin = checkAddress(text, networkIsPrivate);
+  const path = new URL(/^[a-z]+:\/\//i.test(text) ? text : `http://${text}`).pathname.replace(/\/+$/, "");
+  return `${origin}${path || "/v1"}`;
+}
+
 export class Studio {
   settings: Settings;
   private open = new Map<string, OpenProject>();
@@ -45,19 +71,36 @@ export class Studio {
   private runners = new Map<AgentId, AgentRunner>();
   private agents = new Map<AgentId, AgentStatus>();
   private health: (core.HostHealth & { checked: string }) | null = null;
+  private higgsfield: HiggsfieldApiProvider | null = null;
+  private higgsfieldHealth: core.HostHealth | null = null;
+  private higgsfieldNote = "";
   private secrets: SecretStore;
   /** Set when the system has no keychain: the password is then kept only until the studio closes. */
   private remembered: string | null = null;
   private note = "";
+  /** The keys of the user's own model servers, read once from the keychain. */
+  private keys = new Map<string, string>();
   private timer: Timer | null = null;
+  private hostTimer: Timer | null = null;
+  readonly itch: ItchPage;
 
   constructor(private options: StudioOptions) {
     this.settings = options.home.load();
     this.secrets = options.secrets ?? keychain;
+    this.itch = options.itch ?? new ItchPage({ profile: options.home.itchBrowser });
   }
 
   async start() {
     await this.connect();
+    const higgsfieldKey = await this.secrets.get(HIGGSFIELD).catch(() => null);
+    if (higgsfieldKey) {
+      this.higgsfield = this.makeHiggsfield(higgsfieldKey);
+      void this.checkHiggsfield().catch((error) => console.error(error));
+    }
+    for (const saved of Object.values(this.settings.models ?? {})) {
+      const key = saved?.server && (await this.secrets.get(keyName(saved.server.address)).catch(() => null));
+      if (key) this.keys.set(saved.server!.address, key);
+    }
     if (this.settings.agent) void this.checkAgents();
     else {
       // A new install: the first agent in the list that is ready, or Claude Code when none is.
@@ -75,10 +118,22 @@ export class Studio {
         busy = false;
       }
     }, 2000);
+    // WanGP or the way to it can stop at any time, and come back.
+    let checking = false;
+    this.hostTimer = setInterval(
+      async () => {
+        if (checking || !this.provider || this.health?.refused) return;
+        checking = true;
+        await this.checkHost().catch((error) => console.error(error));
+        checking = false;
+      },
+      (this.options.hostSeconds ?? 20) * 1000,
+    );
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer);
+    if (this.hostTimer) clearInterval(this.hostTimer);
     for (const project of this.open.values()) project.close();
   }
 
@@ -90,7 +145,7 @@ export class Studio {
   runner(id = this.agentId): AgentRunner {
     let runner = this.runners.get(id);
     if (!runner) {
-      runner = this.options.runner(id);
+      runner = this.options.runner(id, this.model(id));
       this.runners.set(id, runner);
     }
     return runner;
@@ -126,6 +181,65 @@ export class Studio {
     return this.checkAgent();
   }
 
+  /** The chosen model with its server's key, or nothing for the agent's own default. */
+  private model(id: AgentId): ModelChoice | undefined {
+    const saved = this.settings.models?.[id];
+    if (!saved?.server) return saved && { model: saved.model };
+    const { address, context, sees } = saved.server;
+    return { model: saved.model, server: { address, context, sees, key: this.keys.get(address) } };
+  }
+
+  /** Choose an agent's model. An empty model and address go back to the agent's own default. A server that is off is still saved. */
+  async setModel(input: {
+    agent: unknown;
+    model: string;
+    address?: string;
+    key?: string;
+    networkIsPrivate?: boolean;
+    context?: number;
+    sees?: boolean;
+  }) {
+    const { agent: id, context } = input;
+    if (!isAgentId(id)) throw new core.StudioError("Choose one of the coding agents in the list.");
+    const info = agentInfo(id);
+    let { model } = input;
+    let server: NonNullable<SavedModel["server"]> | undefined;
+    if (input.address) {
+      if (!info.ownServer) throw new core.StudioError(`${info.name} can't use your own model server in Game Studio. OpenCode can.`);
+      if (context !== undefined && !(Number.isInteger(context) && context >= LEAST_CONTEXT && context <= 10_000_000))
+        throw new core.StudioError(`The context must be a whole number of tokens, at least ${LEAST_CONTEXT}.`);
+      const networkIsPrivate = input.networkIsPrivate === true;
+      const address = serverAddress(input.address, networkIsPrivate);
+      server = { address, networkIsPrivate, context, sees: input.sees === true };
+      const key = input.key ?? this.keys.get(address);
+      if (!model) {
+        const offered = await servedModels({ address, key }).catch((error: Error) => {
+          throw new core.StudioError(error.message);
+        });
+        if (offered.length !== 1)
+          throw new core.StudioError(`Type the model to use. This server has: ${offered.map((one) => one.id).join(", ") || "none"}.`);
+        model = offered[0]!.id;
+      }
+    }
+    if (model && !isModelName(model)) throw new core.StudioError("A model name has no spaces and doesn't start with a dash.");
+    if (server && input.key) {
+      this.keys.set(server.address, input.key);
+      // Without a keychain the key is kept only until the studio closes.
+      await this.secrets.set(keyName(server.address), input.key).catch(() => {});
+    }
+    const before = this.settings.models?.[id]?.server?.address;
+    if (before && before !== server?.address) {
+      this.keys.delete(before);
+      await this.secrets.set(keyName(before), null).catch(() => {});
+    }
+    this.settings.models = { ...this.settings.models, [id]: model ? { model, server } : undefined };
+    this.options.home.save(this.settings);
+    this.runners.delete(id);
+    const status = await this.runner(id).detect();
+    this.agents.set(id, status);
+    return status;
+  }
+
   private make(password?: string) {
     const { host } = this.settings;
     if (!host) return null;
@@ -146,7 +260,13 @@ export class Studio {
   }
 
   async checkHost() {
-    this.health = this.provider ? { ...(await this.provider.health()), checked: new Date().toISOString() } : null;
+    const { provider } = this;
+    const found = await provider?.health().catch((error): core.HostHealth => {
+      if (error instanceof core.HostUnreachable) return { ready: false, reason: error.message, version: "", gpu: "" };
+      throw error;
+    });
+    // The settings can change while an old host is still being asked.
+    if (provider === this.provider) this.health = found ? { ...found, checked: new Date().toISOString() } : null;
     return this.health;
   }
 
@@ -179,6 +299,61 @@ export class Studio {
     this.options.home.save(this.settings);
     this.remembered = null;
     await this.connect();
+  }
+
+  private makeHiggsfield = (key: string) =>
+    new HiggsfieldApiProvider({ key, folder: join(this.options.home.folder, "higgsfield"), api: this.options.higgsfieldApi });
+
+  /** Asked only at the start and when the user wants it: every check goes to a service on the internet. */
+  async checkHiggsfield() {
+    const { higgsfield } = this;
+    const found = (await higgsfield?.health()) ?? null;
+    if (higgsfield === this.higgsfield) this.higgsfieldHealth = found;
+  }
+
+  /** Checks a Higgsfield API key, keeps it in the keychain and makes pictures with it from now on. A refused key is not kept. */
+  async setHiggsfield(key: string) {
+    if (!key) {
+      if (!this.higgsfield) throw new core.StudioError("Paste your Higgsfield API key first.");
+      return this.checkHiggsfield();
+    }
+    // The console's secret already begins with the key's ID, and people add the ID in front again.
+    const [id, ...rest] = key.split(":");
+    if (rest.length === 2 && rest[0] === id) key = rest.join(":");
+    if (!/^[\x21-\x7e]+:[\x21-\x7e]+$/.test(key))
+      throw new core.StudioError(
+        "That is not a whole Higgsfield secret. Paste the secret exactly as the console shows it: it begins with the key's ID, then a colon.",
+      );
+    const higgsfield = this.makeHiggsfield(key);
+    const health = await higgsfield.health();
+    if (health.refused) throw new core.StudioError(health.reason);
+    this.higgsfieldNote = "";
+    await this.secrets.set(HIGGSFIELD, key).catch(() => {
+      this.higgsfieldNote = "This computer has no keychain the studio can use, so you will need to paste the key again next time.";
+    });
+    this.higgsfield = higgsfield;
+    this.higgsfieldHealth = health;
+    this.setPictures("higgsfield");
+  }
+
+  async removeHiggsfield() {
+    await this.secrets.set(HIGGSFIELD, null).catch(() => {});
+    this.higgsfield = null;
+    this.higgsfieldHealth = null;
+    this.setPictures("wangp");
+  }
+
+  setPictures(maker: unknown) {
+    if (maker !== "wangp" && maker !== "higgsfield") throw new core.StudioError("Choose WanGP or Higgsfield.");
+    if (maker === "higgsfield" && !this.higgsfield) throw new core.StudioError("Connect Higgsfield first.");
+    this.settings.pictures = maker === "higgsfield" ? maker : undefined;
+    this.options.home.save(this.settings);
+  }
+
+  /** The maker the user chose for a type, or the one that already has a job. */
+  private maker(type: core.AssetType, has?: core.MakerId): core.RenderProvider | null {
+    const chosen = has ?? (PICTURES.includes(type) && this.settings.pictures ? this.settings.pictures : "wangp");
+    return chosen === "higgsfield" ? this.higgsfield : this.provider;
   }
 
   setLimits(input: { repairs?: number; minutes?: number; askBeforeMaking?: boolean }) {
@@ -214,13 +389,20 @@ export class Studio {
     core.refreshInstructions(listed.root, this.options.resources);
     core.installGuidance(listed.root, this.options.resources);
     const project = new OpenProject(listed.root, {
-      agent: () => ({ id: this.agentId, name: agentInfo(this.agentId).name, runner: this.runner() }),
+      agent: () => ({
+        id: this.agentId,
+        name: agentInfo(this.agentId).name,
+        runner: this.runner(),
+        server: this.settings.models?.[this.agentId]?.server?.address,
+      }),
       guidance: () => core.installGuidance(listed.root, this.options.resources),
       checks: this.options.checks ?? realChecks,
-      provider: () => this.provider,
+      provider: (type, has) => this.maker(type, has),
       limits: () => ({ repairs: this.settings.repairs, minutes: this.settings.minutes }),
       makeAssets: () => this.settings.askBeforeMaking !== true,
       butler: this.options.butler,
+      itch: () => this.itch,
+      share: this.options.share,
     });
     this.open.set(id, project);
     await project.recover();
@@ -233,15 +415,24 @@ export class Studio {
     const agent = this.agents.get(this.agentId) ?? null;
     return {
       agent,
-      agents: AGENTS.map(({ id, name, install, signIn, tested }) => {
+      agents: AGENTS.map(({ id, name, install, signIn, tested, models, ownServer }) => {
         const status = this.agents.get(id) ?? null;
-        return { id, name, install, signIn, chosen: id === this.agentId, status, old: olderThan(status?.version, tested) };
+        const saved = this.settings.models?.[id];
+        const server = saved?.server && { ...saved.server, hasKey: this.keys.has(saved.server.address) };
+        const model = { name: saved?.model ?? "", hint: models, ownServer: ownServer === true, server: server ?? null };
+        return { id, name, install, signIn, chosen: id === this.agentId, status, old: olderThan(status?.version, tested), model };
       }),
       browser: findChrome() !== null,
       host: host ? { ...host, health: this.health, note: this.note } : null,
       hostSkipped: hostSkipped === true,
+      higgsfield: this.higgsfield && { health: this.higgsfieldHealth, note: this.higgsfieldNote },
+      pictures: this.settings.pictures ?? "wangp",
+      /** The types something is connected for, and those that cost money each time. */
+      makes: TYPES.filter((type) => this.maker(type) !== null),
+      paid: TYPES.filter((type) => this.maker(type)?.paid),
       limits: { repairs, minutes, askBeforeMaking: askBeforeMaking === true },
       itch: itch ?? {},
+      itchSignedIn: this.itch.remembered,
       folder: projects,
       projects: core.listProjects(projects).map(({ root, info }) => ({
         id: basename(root),

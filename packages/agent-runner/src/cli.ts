@@ -1,4 +1,5 @@
 import { type AgentId, type AgentInfo, agentInfo, notReady } from "./agents.ts";
+import type { ModelChoice } from "./models.ts";
 import { cleanEnv, type Finished, runProgram } from "./process.ts";
 import type { AgentEvent, AgentResult, AgentRun, AgentRunner, AgentStatus } from "./runner.ts";
 
@@ -24,7 +25,7 @@ export function toolFrom(name: string, input: Record<string, unknown> = {}): Too
   if (/^(write|edit|multiedit|multi_edit|write_file|replace|edit_file|create_file|apply_patch|patch|str_replace\w*)$/.test(tool))
     return { kind: "write", file };
   if (/^(glob|grep|ls|list|list_directory|search\w*|find\w*|grep_search|codebase_search)$/.test(tool)) return { kind: "search" };
-  if (/^(skill|activate_skill|use_skill)$/.test(tool)) return { kind: "skill", name: String(input.skill ?? input.name ?? "") };
+  if (/^(skill|activate_skill|use_skill)$/.test(tool)) return { kind: "skill", name: String(input.skill ?? input.name ?? input.id ?? "") };
   if (/^(bash|shell|run_shell_command|exec|exec_command|terminal|run_command|command)$/.test(tool))
     return { kind: "command", command: String(input.command ?? input.cmd ?? "") };
   return { kind: "other" };
@@ -125,6 +126,8 @@ export interface RunnerOptions {
   command?: string[];
   /** A folder with the `bun` and `playtest` commands the agent may run. The studio also keeps the agents' settings here. */
   tools: string;
+  /** The model to use instead of the agent's own default. */
+  model?: ModelChoice;
 }
 
 /** The files only the studio writes. Adapters pass these to their agent's own limits, as tightly as it allows. */
@@ -148,6 +151,7 @@ export abstract class CliRunner implements AgentRunner {
   protected command: string[];
   protected env: Record<string, string>;
   protected tools: string;
+  protected model?: ModelChoice;
   /** Ending without a result event is a failure. */
   protected needsResult = true;
 
@@ -155,11 +159,17 @@ export abstract class CliRunner implements AgentRunner {
     this.info = agentInfo(id);
     this.command = options.command ?? this.info.program;
     this.tools = options.tools;
+    this.model = options.model;
     this.env = cleanEnv({ PATH: `${options.tools}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` }, this.info.env);
   }
 
   protected ask(...args: string[]) {
     return runProgram([...this.command, ...args], { cwd: process.cwd(), env: this.env, signal: AbortSignal.timeout(20000) });
+  }
+
+  /** Every supported agent takes the model the same way. */
+  protected modelArgs(): string[] {
+    return this.model ? ["--model", this.model.model] : [];
   }
 
   /** Whether the agent has a saved sign-in. Never starts a sign-in. */

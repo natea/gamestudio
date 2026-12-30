@@ -7,6 +7,7 @@ A {{DIMENSION}} web game with {{ENGINE}}, TypeScript and Vite. You are changing 
 - Start with the `router` skill (`.claude/skills/router/SKILL.md`, the same as `.agents/skills/router/SKILL.md`) and follow the skill it points to.
 - Stay inside this folder. Use `bun`, not npm. Dependencies are already installed; do not add any unless the request needs one.
 - `bun run build` type-checks and builds. `playtest` builds, opens the game in Chrome, presses keys and reports errors. Run it before you finish and fix what it finds.
+- `bun run build`, `playtest` and `ls` are the only commands you can rely on. Type them exactly, one at a time, with no `&&`, pipes or `2>&1`. Any other command is refused every time, so don't retry it: read, search and edit with your file tools.
 - Do not use git and do not publish. Game Studio saves checkpoints and handles releases.
 - Never edit `studio.json`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/`, `.agents/`, `.cursor/` or `.studio/`. Game Studio writes them, and a change that touches them is undone.
 - The preview isolates the page. Load pictures through `src/assets.ts`, or set `crossOrigin = "anonymous"` on your own, or WebGL refuses them.
@@ -43,3 +44,16 @@ When the user wants an asset that already exists to look or sound different, don
 - Add `"description"` with the full new description when the asset itself should change for good, not just this version.
 - `references` is optional: pictures the user attached that show what they want. Use only files listed with the request.
 - Game Studio reads the file after your change passes its test, then deletes it. The new version replaces the old one in the game only after it passes its own test.
+
+## The game's store page
+
+Only when a request asks for the store page, write its text in `store/page.json`:
+`{ "short": "One line that makes someone want to play", "description": "Markdown", "genre": "Puzzle", "tags": ["first-person", "physics"] }`
+
+- Describe the game as it is now. Read the code for the real rules, controls and ending, and promise nothing that isn't there.
+- `short` is at most 120 characters. `description` uses paragraphs, `##` headings, `-` lists, `**bold**` and `https://` links, never HTML. Start with what the player does, then add "How to play" with the controls.
+- `genre` is one of: Action, Adventure, Card Game, Educational, Fighting, Interactive Fiction, Platformer, Puzzle, Racing, Rhythm, Role Playing, Shooter, Simulation, Sports, Strategy, Survival, Visual Novel, Other.
+- `tags` are up to 10 common store tags in lowercase with dashes. Leave out the game's name, the genre and anything that doesn't fit.
+- Leave out prices, release dates and how AI was used. Game Studio adds the AI disclosure.
+
+Also give the game moments for its screenshots: `window.__studio.moments`, a list of up to 6 such as `{ name: "Red beam", show() { ... } }`. Each `show()` puts the running game straight into a scene worth a picture, from any state, and sets everything it needs: phase, positions, camera and score. It hides menus and holds the scene for at least two seconds without the player losing. Use the game's own code for this and change nothing about how it plays. Pick different places and situations, and show the game at its best.

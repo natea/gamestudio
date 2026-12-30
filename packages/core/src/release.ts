@@ -71,27 +71,65 @@ const LABEL: Record<AssetType, string> = {
   voice: "voice lines",
 };
 
-/** Text for a store's AI disclosure form. The code is always listed, because an AI agent wrote it. */
-export function disclosure(project: ProjectInfo, manifest: Manifest): string {
-  const lines: string[] = [];
-  for (const kind of ["Graphics", "Sound"]) {
-    const parts = (Object.keys(LABEL) as AssetType[]).flatMap((type) => {
-      const made = inUse(manifest).filter(
-        ({ asset, version }) => asset.type === type && KIND[type] === kind && version.provenance.source === "generated",
-      );
-      if (!made.length) return [];
-      const names = new Set(made.flatMap(({ version }) => version.provenance.models.map((one) => findModel(one.model)?.name ?? one.model)));
-      const label = made.length === 1 && type !== "music" ? LABEL[type].slice(0, -1) : LABEL[type];
-      return [`${made.length} ${label} (${[...names].join(", ")})`];
-    });
-    if (parts.length) lines.push(`- ${kind}: yes. ${parts.join("; ")}.`);
-    else lines.push(`- ${kind}: no AI-generated files.`);
-  }
+export interface AiAnswers {
+  /** What was generated, or an empty string when nothing was. */
+  graphics: string;
+  sound: string;
+  /** Whether the words in the game and on its page were written with AI. Null until the user says. */
+  text: boolean | null;
+  /** Always true, because an AI agent wrote it. */
+  code: true;
+}
+
+/** Answers to a store's questions about AI, from the records of what is in the game. */
+export function aiAnswers(manifest: Manifest, text: boolean | null = null): AiAnswers {
+  const describe = (kind: string) =>
+    (Object.keys(LABEL) as AssetType[])
+      .flatMap((type) => {
+        const made = inUse(manifest).filter(
+          ({ asset, version }) => asset.type === type && KIND[type] === kind && version.provenance.source === "generated",
+        );
+        if (!made.length) return [];
+        const names = new Set(
+          made.flatMap(({ version }) => version.provenance.models.map((one) => findModel(one.model)?.name ?? one.model)),
+        );
+        const label = made.length === 1 && type !== "music" ? LABEL[type].slice(0, -1) : LABEL[type];
+        return [`${made.length} ${label} (${[...names].join(", ")})`];
+      })
+      .join("; ");
+  return { graphics: describe("Graphics"), sound: describe("Sound"), text, code: true };
+}
+
+const CODE = "Written by an AI coding agent under the author's direction.";
+
+/** The answers in a few sentences, for a form's free text field. */
+export function aiNote(answers: AiAnswers): string {
+  return [
+    answers.graphics && `Graphics: ${answers.graphics}.`,
+    answers.sound && `Sound: ${answers.sound}.`,
+    `Code: ${CODE}`,
+    answers.text && "Text: the words in the game and on this page were written with AI.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Text for a store's AI disclosure form. */
+export function disclosure(project: ProjectInfo, manifest: Manifest, text: boolean | null = null): string {
+  const answers = aiAnswers(manifest, text);
+  const line = (kind: string, made: string) => (made ? `- ${kind}: yes. ${made}.` : `- ${kind}: no AI-generated files.`);
+  const words =
+    text === null
+      ? "check this yourself. Text inside the game may have been written by the coding agent."
+      : text
+        ? "yes. Written with AI."
+        : "no AI-generated text.";
   return `AI disclosure for ${project.name}
 
-${lines.join("\n")}
-- Code: yes. Written by an AI coding agent under the author's direction.
-- Text and story: check this yourself. Text inside the game may have been written by the coding agent.
+${line("Graphics", answers.graphics)}
+${line("Sound", answers.sound)}
+- Code: yes. ${CODE}
+- Text and story: ${words}
 
 Before you publish on itch.io, fill in the AI disclosure section on the game's edit page with these answers.
 License list reviewed: ${defaultPolicy.reviewed_by.map((one) => `${one.who}, ${one.date}`).join("; ")}.
@@ -104,7 +142,7 @@ export interface ReleaseChecks {
 }
 
 /** Makes a release folder that runs from any static web server. Refuses, changing nothing, if a check fails. */
-export async function exportRelease(root: string, target: string, checks: ReleaseChecks) {
+export async function exportRelease(root: string, target: string, checks: ReleaseChecks, text: boolean | null = null) {
   const project = openProject(root);
   const manifest = loadManifest(root);
   const blocked = releaseProblems(manifest.assets, project);
@@ -130,7 +168,7 @@ export async function exportRelease(root: string, target: string, checks: Releas
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  return { folder: target, disclosure: disclosure(project, manifest) };
+  return { folder: target, disclosure: disclosure(project, manifest, text) };
 }
 
 export const isItchTarget = (text: string) => /^[a-z0-9_-]+\/[a-z0-9_-]+$/i.test(text);

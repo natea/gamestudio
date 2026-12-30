@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { type ProjectState, post, type StudioState } from "./api.ts";
 import { Problem, useAction, when } from "./bits.tsx";
+import { GamePage } from "./page.tsx";
 
 export function History({ state, refresh }: { state: ProjectState; refresh: () => void }) {
   const { busy, error, run } = useAction();
@@ -42,6 +43,44 @@ export function History({ state, refresh }: { state: ProjectState; refresh: () =
   );
 }
 
+const Old = () => (
+  <p class="note warn" data-test="release-old">
+    This release is older than the game. Make the release again before you upload it.
+  </p>
+);
+
+function Rename({ state, refresh }: { state: ProjectState; refresh: () => void }) {
+  const { busy, error, run } = useAction();
+  const [name, setName] = useState(state.info.name);
+  return (
+    <form
+      class="stack"
+      data-test="rename"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void run(async () => {
+          await post(`projects/${state.id}/rename`, { name });
+          refresh();
+        });
+      }}
+    >
+      <label>
+        Name of the game
+        <input value={name} maxLength={60} required onInput={(event) => setName(event.currentTarget.value)} />
+      </label>
+      {name.trim() !== state.info.name && (
+        <div class="row">
+          <button type="submit" disabled={busy || state.work !== null || !name.trim()}>
+            {busy ? "Renaming…" : "Rename"}
+          </button>
+          <span>Used in the credits, the AI disclosure and the game page. Ask in the chat to change a title drawn inside the game.</span>
+        </div>
+      )}
+      <Problem text={error} />
+    </form>
+  );
+}
+
 export function Release({ state, studio, refresh }: { state: ProjectState; studio: StudioState; refresh: () => void }) {
   const make = useAction();
   const send = useAction();
@@ -65,6 +104,7 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
           </a>
         </p>
       )}
+      <Rename state={state} refresh={refresh} />
       <label>
         Plan for this game
         <select
@@ -119,12 +159,19 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
             Made {when(new Date(state.release.made).toISOString())}, in <code>{state.release.folder}</code>
           </p>
         )}
+        {state.release?.old && <Old />}
+        {state.release?.uploaded?.old && (
+          <p class="note warn" data-test="upload-old">
+            Version {state.release.uploaded.version} on itch.io was made before this release. Upload again to update it.
+          </p>
+        )}
       </section>
       <section class="stack">
         <h3>AI disclosure</h3>
-        <p>itch.io asks what was made with AI. Fill in its form with these answers.</p>
+        <p>itch.io asks what was made with AI. These answers are filled in with the game page below.</p>
         <pre>{state.disclosure}</pre>
       </section>
+      <GamePage state={state} target={target} setTarget={setTarget} signedIn={studio.itchSignedIn} refresh={refresh} />
       {state.release && (
         <section class="stack">
           <h3>Upload to itch.io</h3>
@@ -137,8 +184,8 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
             <a href="https://itch.io/game/new" target="_blank" rel="noopener noreferrer">
               itch.io/game/new
             </a>{" "}
-            as an HTML project, and save it as a draft until you're ready. The upload sends the game itself. The page's text, pictures,
-            price and AI disclosure are filled in on itch.io.
+            as an HTML project, and save it as a draft until you're ready. The upload sends the game itself. Its text and pictures are under
+            Game page. You set the price and publish on itch.io.
           </p>
           <form
             class="stack"
@@ -179,6 +226,7 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
           </form>
           {asking && (
             <div class="note" data-test="confirm-upload">
+              {state.release.old && <Old />}
               <p>
                 Upload version <strong>{version}</strong> to <strong>{target}</strong>? If that page is public, players get this version
                 right away. Its price and visibility stay as they are.
@@ -192,6 +240,7 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
                     send.run(async () => {
                       setSent(await post(`${base}/publish`, { target, version, confirm: `${target}@${version}` }));
                       setAsking(false);
+                      refresh();
                     })
                   }
                 >
