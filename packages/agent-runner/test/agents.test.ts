@@ -51,6 +51,7 @@ beforeEach(async () => {
   writeFileSync(join(root, "src/main.ts"), "// good, first");
   await saveCheckpoint(root, "Starting point");
   process.env.STUDIO_TEST_HOST_PASSWORD = "secret";
+  process.env.STUDIO_TEST_ITCH = "/home/me/.gamestudio/itch-browser";
   for (const [id, key] of Object.entries(KEYS)) process.env[key] = `key-for-${id}`;
 });
 
@@ -58,7 +59,8 @@ const fakeFor = (id: AgentId) => {
   process.env[DIRS[id]] = fake;
   return makeRunner(id, { command: [process.execPath, join(import.meta.dir, "fake-agent.ts"), id], tools: fake });
 };
-const calls = () => JSON.parse(readFileSync(join(fake, "calls.json"), "utf8")) as { args: string[]; prompt: string; env: string[] }[];
+const calls = () =>
+  JSON.parse(readFileSync(join(fake, "calls.json"), "utf8")) as { args: string[]; prompt: string; env: string[]; knowsItch: boolean }[];
 const scenario = (name: string) => writeFileSync(join(fake, "scenario"), name);
 const request = (id: AgentId, events: string[] = [], session?: string) =>
   runRequest({
@@ -129,6 +131,9 @@ for (const { id, name } of AGENTS)
       expect(env).toContain(KEYS[id]);
       for (const [other, key] of Object.entries(KEYS)) if (other !== id) expect(env).not.toContain(key);
       expect(env).not.toContain("STUDIO_TEST_HOST_PASSWORD");
+      // Where the studio keeps the itch.io sign-in.
+      expect(calls()[0]!.knowsItch).toBe(false);
+      expect(JSON.stringify(calls())).not.toContain("itch-browser");
     });
 
     test("not signed in is explained before anything runs", async () => {
@@ -172,8 +177,9 @@ test("the same tools read the same in every agent's words", () => {
     steps([
       ["Read", { file_path: "shot.png" }],
       ["activate_skill", { name: "phaser-core" }],
+      ["skill", { id: "router" }],
     ]),
-  ).toEqual(["Looking at a screenshot of the game", "Using the phaser-core guide"]);
+  ).toEqual(["Looking at a screenshot of the game", "Using the phaser-core guide", "Using the router guide"]);
   const seen: AgentEvent[] = [];
   void seen;
 });

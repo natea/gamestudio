@@ -112,5 +112,12 @@ export function buildRequest(
       ...(style && visual ? [{ name: style.name, title: "style reference", data: Buffer.from(style.data).toString("base64") }] : []),
       ...shown.map((one, at) => ({ name: one.name, title: `reference ${at + 1}`, data: Buffer.from(one.data).toString("base64") })),
     ],
+    asset: {
+      type: asset.type,
+      description: asset.description,
+      note,
+      width: asset.limits.maxWidth,
+      height: asset.limits.maxHeight,
+    },
   };
 }

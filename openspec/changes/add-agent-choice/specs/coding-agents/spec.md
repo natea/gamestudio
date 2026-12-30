@@ -57,11 +57,37 @@ The system SHALL give every agent the game's instructions and the pinned game de
 - **THEN** Codex can read the game's instructions and every skill in the pinned pack, and none of these files are part of a release
 
 ### Requirement: Use the agent's own account
-The system SHALL run each agent with that agent's own sign-in, SHALL pass it no other credentials from the studio's environment, and SHALL store no agent keys.
+The system SHALL run each agent with that agent's own sign-in, SHALL pass it no other credentials from the studio's environment, and SHALL store no agent keys. The key of the user's own model server is the one exception, and SHALL be kept only in the system's keychain or in memory.
 
 #### Scenario: WanGP password is set
 - **WHEN** an agent runs while a WanGP password is saved
 - **THEN** the agent's environment holds neither the password nor any other agent's keys
+
+### Requirement: Choose the agent's model
+The system SHALL let the user name the model each agent uses, and SHALL use the agent's own default when none is named. The choice SHALL be kept separately for each agent.
+
+#### Scenario: Name a model
+- **WHEN** the user names a model for Claude Code and asks for a change
+- **THEN** Claude Code runs with that model, and the other agents' choices are unchanged
+
+### Requirement: Use the user's own model server
+The system SHALL let OpenCode use a model on a server the user names that speaks the OpenAI API. It SHALL check before each request that the server answers and has the model, and SHALL NOT use any other model when it doesn't. An unencrypted address on a private network SHALL need the user's confirmation.
+
+#### Scenario: Build overnight on a local model
+- **WHEN** OpenCode is set to a model on the user's server and a game is built
+- **THEN** every model request of that run goes to that server
+
+#### Scenario: The server is off
+- **WHEN** the user asks for a change while the model server doesn't answer
+- **THEN** the request is refused with the server's address and the reason, and no other model is used
+
+#### Scenario: Too little context
+- **WHEN** the server gives the model less than 65,536 tokens of context
+- **THEN** the request is refused before anything runs, and says how much the model has and how much it needs
+
+#### Scenario: Move to another server
+- **WHEN** a game's conversation was held on a different server, or on none
+- **THEN** the next request starts a new conversation, and every earlier version stays in History
 
 ### Requirement: Switching agents starts a new conversation
 The system SHALL start a new conversation for a game when the agent that built its last version differs from the chosen one, and SHALL keep all earlier versions.

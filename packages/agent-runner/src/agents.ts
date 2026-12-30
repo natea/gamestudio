@@ -15,6 +15,10 @@ export interface AgentInfo {
   env: RegExp;
   /** The version the studio was tested with, when it has been. */
   tested: string;
+  /** What its model names look like. */
+  models: string;
+  /** It can use a model server of the user's own. */
+  ownServer?: boolean;
 }
 
 export const AGENTS: AgentInfo[] = [
@@ -26,6 +30,7 @@ export const AGENTS: AgentInfo[] = [
     signIn: "Run claude in a terminal and sign in.",
     env: /^(ANTHROPIC_\w+|CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN)$/,
     tested: "2.1.350",
+    models: "Such as opus or sonnet, or a full model name.",
   },
   {
     id: "codex",
@@ -35,6 +40,7 @@ export const AGENTS: AgentInfo[] = [
     signIn: "Run codex login in a terminal.",
     env: /^(OPENAI_\w+|CODEX_HOME)$/,
     tested: "0.177.4",
+    models: "A name from the /model list in Codex.",
   },
   {
     id: "opencode",
@@ -44,6 +50,8 @@ export const AGENTS: AgentInfo[] = [
     signIn: "Run opencode auth login in a terminal and sign in to a provider.",
     env: /^(OPENCODE_\w+)$/,
     tested: "2.4.5",
+    models: "Provider and model, as `opencode models` lists them.",
+    ownServer: true,
   },
   {
     id: "gemini",
@@ -53,6 +61,7 @@ export const AGENTS: AgentInfo[] = [
     signIn: "Run gemini in a terminal and sign in with Google, or set GEMINI_API_KEY.",
     env: /^(GEMINI_\w+|GOOGLE_\w+)$/,
     tested: "0.47.0",
+    models: "A name from the /model list in Gemini CLI.",
   },
   {
     id: "grok",
@@ -63,6 +72,7 @@ export const AGENTS: AgentInfo[] = [
     signIn: "Run grok-build agent login in a terminal, or set GROK_BUILD_API_KEY.",
     env: /^(GROK_BUILD_\w+|CURSOR_\w+)$/,
     tested: "2026.12.15",
+    models: "A name from `grok-build agent models`.",
   },
 ];
 

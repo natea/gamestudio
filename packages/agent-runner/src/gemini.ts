@@ -69,6 +69,7 @@ export class GeminiRunner extends CliRunner {
       ...["--policy", this.policy],
       // The game's own folder holds its instructions and skills.
       "--skip-trust",
+      ...this.modelArgs(),
       ...(options.session ? ["--resume", options.session] : []),
     ];
     return { args, input: options.prompt };

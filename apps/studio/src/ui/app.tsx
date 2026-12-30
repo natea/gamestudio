@@ -1,13 +1,13 @@
 import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { get, type ProjectState, post, type StudioState } from "./api.ts";
+import { get, openLink, type ProjectState, post, type StudioState } from "./api.ts";
 import { Assets } from "./assets.tsx";
 import { AttachButton, Chips, MessageFiles, pasted, useAttachments, useDrop } from "./attach.tsx";
 import { Problem, time, useAction } from "./bits.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
-import { HostStatus, Settings } from "./setup.tsx";
+import { HiggsfieldStatus, HostStatus, Settings } from "./setup.tsx";
 
 /** Asks for the state again and again, and only passes it on when it changed. */
 function usePolled<T>(path: string | null, every: number) {
@@ -49,8 +49,12 @@ function App() {
     setId(next);
   };
   const { state } = studio;
-  if (!state) return <main class="home">{studio.error ? <Problem text={studio.error} /> : <p>Opening…</p>}</main>;
-  const { host } = state;
+  if (!state) return <main class="home">{studio.error ? <Locked error={studio.error} /> : <p>Opening…</p>}</main>;
+  // The one that makes the pictures, which is what most games wait for.
+  const maker =
+    state.pictures === "higgsfield"
+      ? { name: "Higgsfield", health: state.higgsfield?.health }
+      : { name: state.host ? "WanGP" : "", health: state.host?.health };
   return (
     <>
       <nav class="top">
@@ -63,8 +67,14 @@ function App() {
         )}
         <span class="space" />
         <button type="button" class="quiet" onClick={() => setSettings(true)} data-test="settings">
-          <i class={`dot ${host?.health?.ready ? "on" : ""}`} />
-          {host ? (host.health?.ready ? "WanGP ready" : host.health ? "WanGP not ready" : "Checking WanGP") : "No WanGP"}
+          <i class={`dot ${maker.health?.ready ? "on" : ""}`} />
+          {maker.name
+            ? maker.health?.ready
+              ? `${maker.name} ready`
+              : maker.health
+                ? `${maker.name} not ready`
+                : `Checking ${maker.name}`
+            : "No WanGP"}
         </button>
         <button type="button" class="quiet" onClick={() => setSettings(true)}>
           Settings and about
@@ -77,6 +87,40 @@ function App() {
         <Home state={state} refresh={studio.refresh} open={open} />
       )}
       {settings && <Settings state={state} refresh={studio.refresh} close={() => setSettings(false)} />}
+    </>
+  );
+}
+
+/** The studio could not be opened. Without a key, the link can be pasted here, for when a browser or an app dropped the part after the #. */
+function Locked({ error }: { error: string }) {
+  const [link, setLink] = useState("");
+  return (
+    <>
+      <Problem text={error} />
+      {error.includes("own link") && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            openLink(link);
+          }}
+        >
+          <label>
+            Paste the whole link, with the part after the #
+            <input
+              type="text"
+              name="link"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck={false}
+              value={link}
+              onInput={(event) => setLink(event.currentTarget.value)}
+            />
+          </label>
+          <button type="submit" disabled={!link.trim()}>
+            Open the studio
+          </button>
+        </form>
+      )}
     </>
   );
 }
@@ -125,10 +169,13 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
             {tab === "Assets" && (
               <>
                 {studio.host && !studio.host.health?.ready && <HostStatus state={studio} />}
+                {studio.pictures === "higgsfield" && !studio.higgsfield?.health?.ready && <HiggsfieldStatus state={studio} />}
                 <Assets
                   state={state}
-                  hostReady={studio.host !== null}
-                  askFirst={studio.limits.askBeforeMaking}
+                  makes={studio.makes}
+                  paid={studio.paid}
+                  price={studio.higgsfield?.health?.price?.usd}
+                  askFirst={studio.limits.askBeforeMaking || studio.paid.length > 0}
                   refresh={refresh}
                   connect={connect}
                 />
@@ -146,7 +193,17 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
 function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [again, setAgain] = useState(0);
+  const [filling, setFilling] = useState(false);
   const { preview } = state;
+  // iPhone browsers only let videos go full screen, so there the game fills the page instead.
+  const fullScreen = async () => {
+    try {
+      await frame.current!.requestFullscreen();
+    } catch {
+      setFilling(true);
+    }
+    frame.current?.focus();
+  };
   useEffect(() => {
     if (shown) frame.current?.focus();
   }, [shown, preview?.build]);
@@ -163,7 +220,8 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
       <iframe
         key={`${preview.build}-${again}`}
         ref={frame}
-        src={`${preview.url}?build=${preview.build}-${again}`}
+        class={filling ? "filling" : undefined}
+        src={`${preview.url.replace("127.0.0.1", location.hostname)}?build=${preview.build}-${again}`}
         title={state.info.name}
         sandbox="allow-scripts allow-pointer-lock"
         allow="autoplay; gamepad; fullscreen"
@@ -172,11 +230,16 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
         <button type="button" class="quiet" onClick={() => setAgain(again + 1)}>
           Restart
         </button>
-        <button type="button" class="quiet" onClick={() => frame.current?.requestFullscreen()}>
+        <button type="button" class="quiet" onClick={() => void fullScreen()}>
           Full screen
         </button>
         <span>Click the game before you use the keyboard.</span>
       </div>
+      {filling && (
+        <button type="button" class="leave" aria-label="Leave full screen" onClick={() => setFilling(false)}>
+          ✕
+        </button>
+      )}
     </>
   );
 }
@@ -224,7 +287,7 @@ function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) 
             <div class="row">
               <strong>{work.stage}</strong>
               <span>{time(work.seconds)}</span>
-              {work.kind === "request" && (
+              {(work.kind === "request" || work.kind === "page") && (
                 <button
                   type="button"
                   onClick={() =>

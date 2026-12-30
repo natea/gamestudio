@@ -97,6 +97,194 @@ export function HostStatus({ state }: { state: StudioState }) {
   );
 }
 
+/** Making pictures with the user's own Higgsfield API key. */
+export function HiggsfieldForm({ state, refresh }: { state: StudioState; refresh: () => void }) {
+  const { higgsfield } = state;
+  const { busy, error, run } = useAction();
+  const [key, setKey] = useState("");
+  const send = (path: string, body: object = {}) =>
+    void run(async () => {
+      await post(path, body);
+      setKey("");
+      refresh();
+    });
+  return (
+    <form
+      class="stack"
+      data-test="higgsfield"
+      onSubmit={(event) => {
+        event.preventDefault();
+        send("higgsfield", { key });
+      }}
+    >
+      <p>
+        Higgsfield makes pictures, sprites and textures on its own computers, so you need no graphics card. It charges your Higgsfield API
+        balance for each one, and nothing is made until you approve it. Sounds and 3D models still need WanGP.
+      </p>
+      <HiggsfieldStatus state={state} />
+      {higgsfield && (
+        <label>
+          Pictures are made by
+          <select
+            value={state.pictures}
+            disabled={busy}
+            onChange={(event) => send("pictures", { maker: event.currentTarget.value })}
+            data-test="pictures"
+          >
+            <option value="higgsfield">Higgsfield</option>
+            <option value="wangp">WanGP</option>
+          </select>
+        </label>
+      )}
+      <label>
+        API key secret
+        <input
+          type="password"
+          autocomplete="off"
+          value={key}
+          placeholder={higgsfield ? "Leave empty to keep the saved one" : "Paste the secret here"}
+          required={!higgsfield}
+          onInput={(event) => setKey(event.currentTarget.value)}
+          data-test="higgsfield-key"
+        />
+      </label>
+      <p class="note">
+        Paste only the key's <strong>secret</strong>, the long text the console shows when you make the key. It already begins with the
+        key's ID, so don't put the ID in front of it. Make a key and add to its balance at{" "}
+        <a href="https://console.higgsfield.ai" target="_blank" rel="noreferrer">
+          console.higgsfield.ai
+        </a>
+        . That balance is separate from a Higgsfield plan's credits. The key is kept in this computer's keychain. The descriptions of your
+        assets are sent to Higgsfield, which may train on them and on the pictures.
+      </p>
+      <Problem text={error} />
+      <div class="row">
+        <button type="submit" class="main" disabled={busy} data-test="higgsfield-save">
+          {busy ? "Checking…" : higgsfield ? "Save and check" : "Connect"}
+        </button>
+        {higgsfield && (
+          <button type="button" disabled={busy} onClick={() => send("higgsfield/remove")}>
+            Disconnect
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function HiggsfieldStatus({ state }: { state: StudioState }) {
+  const { higgsfield } = state;
+  if (!higgsfield) return <p class="note">Not connected. Add your API key.</p>;
+  const { health, note } = higgsfield;
+  if (!health) return <p class="note">Checking Higgsfield…</p>;
+  return (
+    <div class={`note ${health.ready ? "good" : "warn"}`} data-test="higgsfield-status">
+      {health.ready
+        ? `Higgsfield accepts your key.${health.price ? ` A picture costs up to about $${health.price.usd.toFixed(3)}.` : ""} It does not tell the studio your balance.`
+        : `Higgsfield is not ready. ${health.reason}`}
+      {note && <p>{note}</p>}
+    </div>
+  );
+}
+
+/** Which model the chosen agent uses: its own default, one it names, or one on the user's own server. */
+function ModelForm({ agent, refresh }: { agent: StudioState["agents"][number]; refresh: () => void }) {
+  const { model } = agent;
+  const { busy, error, run } = useAction();
+  const [name, setName] = useState(model.name);
+  const [own, setOwn] = useState(model.server !== null);
+  const [address, setAddress] = useState(model.server?.address ?? "");
+  const [key, setKey] = useState("");
+  const [context, setContext] = useState(String(model.server?.context ?? ""));
+  const [isPrivate, setPrivate] = useState(model.server?.networkIsPrivate ?? false);
+  const [sees, setSees] = useState(model.server?.sees ?? false);
+  const save = (event: Event) => {
+    event.preventDefault();
+    void run(async () => {
+      const server = own ? { address, key, context, networkIsPrivate: isPrivate, sees } : {};
+      await post("agent/model", { agent: agent.id, model: name, ...server });
+      setKey("");
+      refresh();
+    });
+  };
+  return (
+    <form class="stack" onSubmit={save} data-test="model">
+      <label>
+        Model
+        <input
+          value={name}
+          onInput={(event) => setName(event.currentTarget.value)}
+          placeholder={own ? "The one the server has" : `${agent.name}'s own default`}
+          spellcheck={false}
+          data-test="model-name"
+        />
+      </label>
+      {!own && <p class="note">{model.hint}</p>}
+      {model.ownServer && (
+        <label class="check">
+          <input type="checkbox" checked={own} onChange={(event) => setOwn(event.currentTarget.checked)} data-test="model-own" />
+          Use my own model server, such as vLLM, SGLang, LM Studio or Ollama
+        </label>
+      )}
+      {own && (
+        <>
+          <label>
+            Server address
+            <input
+              value={address}
+              onInput={(event) => setAddress(event.currentTarget.value)}
+              placeholder="http://my-server:8000/v1"
+              spellcheck={false}
+              required
+              data-test="model-address"
+            />
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={isPrivate}
+              onChange={(event) => setPrivate(event.currentTarget.checked)}
+              data-test="model-private"
+            />
+            This address is on a private network I trust, such as my home or Tailscale.
+          </label>
+          <label>
+            Key, if the server asks for one
+            <input
+              type="password"
+              autocomplete="off"
+              value={key}
+              placeholder={model.server?.hasKey ? "Leave empty to keep the saved one" : ""}
+              onInput={(event) => setKey(event.currentTarget.value)}
+              data-test="model-key"
+            />
+          </label>
+          <label>
+            Context, in tokens
+            <input
+              type="number"
+              min="65536"
+              value={context}
+              placeholder="Ask the server"
+              onInput={(event) => setContext(event.currentTarget.value)}
+            />
+          </label>
+          <label class="check">
+            <input type="checkbox" checked={sees} onChange={(event) => setSees(event.currentTarget.checked)} />
+            This model can look at pictures
+          </label>
+        </>
+      )}
+      <Problem text={error} />
+      <div class="row">
+        <button type="submit" disabled={busy} data-test="model-save">
+          {busy ? "Checking…" : "Save model"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 type AgentChoiceProps = { state: StudioState; refresh: () => void };
 
 /** Every supported coding agent, whether it is ready, and how to fix it when it isn't. */
@@ -126,9 +314,19 @@ export function AgentChoice({ state, refresh }: AgentChoiceProps) {
                 />
                 <strong>{agent.name}</strong>
                 <span class={`badge ${status?.ready ? "good" : ""}`}>
-                  {!status ? "Checking…" : status.ready ? `Ready, ${status.version}` : status.version ? "Not signed in" : "Not installed"}
+                  {!status
+                    ? "Checking…"
+                    : status.ready
+                      ? `Ready, ${status.version}`
+                      : status.version
+                        ? agent.model.server
+                          ? "Model not ready"
+                          : "Not signed in"
+                        : "Not installed"}
                 </span>
               </label>
+              {agent.chosen && <ModelForm key={`${agent.model.name} ${agent.model.server?.address}`} agent={agent} refresh={refresh} />}
+              {status?.ready && status.note && <p class="note good">{status.note}</p>}
               {status && !status.ready && <p class="note">{status.reason.split(" Game Studio can also use")[0]}</p>}
               {status?.ready && agent.old && (
                 <p class="note warn">This version is older than the one Game Studio was tested with. Update it if a request fails.</p>
@@ -178,6 +376,10 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
       <section>
         <h3>WanGP</h3>
         <HostForm state={state} refresh={refresh} />
+      </section>
+      <section>
+        <h3>Higgsfield</h3>
+        <HiggsfieldForm state={state} refresh={refresh} />
       </section>
       <section class="stack">
         <h3>Effort for each request</h3>
@@ -230,6 +432,7 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
             WanGP's own license
           </a>
           . WanGP is a separate project. Its author did not make or endorse Game Studio. Game Studio never charges for rendering.
+          Higgsfield, if you connect it, charges your own account.
         </p>
         <p>
           Game-building guides come from{" "}

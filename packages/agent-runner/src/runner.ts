@@ -7,6 +7,8 @@ export interface AgentStatus {
   reason: string;
   name: string;
   version?: string;
+  /** Worth knowing when it is ready, such as the model server it will use. */
+  note?: string;
 }
 
 export interface AgentEvent {

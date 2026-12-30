@@ -1,34 +1,31 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import * as core from "@studio/core";
-import type { Attachment } from "./project.ts";
+import { listen, type Share } from "@studio/playtest";
+import type { Attachment, OpenProject } from "./project.ts";
 import type { Studio } from "./studio.ts";
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Game Studio</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>`;
 
-/** Serves the studio's own page and its API, to this computer only. */
-export function serveStudio(studio: Studio, ui: string, options: { port?: number } = {}) {
-  const token = randomBytes(24).toString("base64url");
+/** Serves the studio's own page and its API, to this computer and to the shared address when there is one. */
+export function serveStudio(
+  studio: Studio,
+  ui: string,
+  { token = randomBytes(24).toString("base64url"), ...options }: { port?: number; share?: Share; token?: string } = {},
+) {
   const allowed = (request: Request) => {
     const given = Buffer.from(request.headers.get("x-studio-token") ?? "");
     const wanted = Buffer.from(token);
     return given.length === wanted.length && timingSafeEqual(given, wanted);
   };
 
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: options.port ?? 0,
-    maxRequestBodySize: 64 * 1048576,
-    idleTimeout: 240,
-    async fetch(request) {
+  const server = listen(
+    async (request) => {
       const url = new URL(request.url);
-      const port = server.port;
-      const host = request.headers.get("host");
-      // Any other name for this address means a web page is trying to reach the studio through its own domain.
-      if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return new Response("Wrong address.", { status: 403 });
+      const host = request.headers.get("host")!;
       const origin = request.headers.get("origin");
       if (origin !== null && origin !== `http://${host}`) return new Response("Not allowed.", { status: 403 });
-      if (!url.pathname.startsWith("/api/")) return page(url.pathname, ui);
+      if (!url.pathname.startsWith("/api/")) return page(url.pathname, ui, host.slice(0, host.lastIndexOf(":")));
       if (!allowed(request)) return Response.json({ error: "Open the studio from its own link." }, { status: 401 });
       try {
         return await api(studio, request, url);
@@ -38,14 +35,21 @@ export function serveStudio(studio: Studio, ui: string, options: { port?: number
         return Response.json({ error: "Something went wrong in the studio. The terminal it runs in has the details." }, { status: 500 });
       }
     },
-  });
-  return { port: server.port!, token, url: `http://127.0.0.1:${server.port}/#${token}`, stop: () => server.stop(true) };
+    { ...options, maxRequestBodySize: 64 * 1048576, idleTimeout: 240 },
+  );
+  const link = (name: string) => `http://${name}:${server.port}/#${token}`;
+  return {
+    port: server.port,
+    token,
+    url: link("127.0.0.1"),
+    shared: options.share ? link(options.share.name) : null,
+    stop: server.stop,
+  };
 }
 
-function page(pathname: string, ui: string) {
+function page(pathname: string, ui: string, name: string) {
   const headers = {
-    "content-security-policy":
-      "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob:; frame-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob:; frame-src http://${name}:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     "cache-control": "no-store",
     "referrer-policy": "no-referrer",
     "x-content-type-options": "nosniff",
@@ -60,11 +64,24 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   const done = (value: unknown = {}) => Response.json(value);
   const get = request.method === "GET";
   if (!get && request.method !== "POST") return Response.json({ error: "Not allowed." }, { status: 405 });
-  const upload = parts[2] === "upload" || parts[2] === "attach";
+  const upload = ["upload", "attach", "picture"].includes(parts[2] ?? "");
   const body = get || upload ? {} : ((await request.json().catch(() => ({}))) as Record<string, unknown>);
   const text = (name: string) => String(body[name] ?? "").trim();
 
   if (parts[0] === "state" && get) return done(studio.state());
+  if (parts[0] === "agent" && parts[1] === "model" && !get) {
+    return done(
+      await studio.setModel({
+        agent: body.agent,
+        model: text("model"),
+        address: text("address"),
+        key: String(body.key ?? "").trim() || undefined,
+        networkIsPrivate: body.networkIsPrivate === true,
+        context: body.context ? Number(body.context) : undefined,
+        sees: body.sees === true,
+      }),
+    );
+  }
   if (parts[0] === "agent" && !get) {
     if (body.agent !== undefined) return done(await studio.setAgent(body.agent));
     await studio.checkAgents();
@@ -80,6 +97,19 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
         networkIsPrivate: body.networkIsPrivate === true,
       });
     return done(studio.state().host);
+  }
+  if (parts[0] === "higgsfield" && !get) {
+    if (parts[1] === "remove") await studio.removeHiggsfield();
+    else await studio.setHiggsfield(text("key"));
+    return done(studio.state().higgsfield ?? {});
+  }
+  if (parts[0] === "pictures" && !get) {
+    studio.setPictures(body.maker);
+    return done();
+  }
+  if (parts[0] === "itch" && parts[1] === "sign-out" && !get) {
+    studio.itch.signOut();
+    return done();
   }
   if (parts[0] === "limits" && !get) {
     studio.setLimits(body);
@@ -109,7 +139,9 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
           ? project.keptFile(parts[3]!)
           : action === "attachment"
             ? project.attachment(parts[3]!)
-            : null;
+            : action === "picture"
+              ? project.page.picture(parts[3]!)
+              : null;
     // Never shown as a page, whatever the file contains.
     return path
       ? new Response(Bun.file(path), { headers: { "content-type": "application/octet-stream" } })
@@ -133,6 +165,15 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
     case "restore":
       await project.restore(text("checkpoint"));
       return done();
+    case "rename":
+      await project.rename(text("name"));
+      return done();
+    case "picture":
+      if (project.isUsingPage) throw new core.StudioError("The store page is being used right now. Wait for that to finish.");
+      project.page.add(url.searchParams.get("name") ?? "picture", await request.bytes(), url.searchParams.get("cover") === "yes");
+      return done();
+    case "page":
+      return done(await storePage(studio, project, parts[3] ?? "", body, text));
     case "intent":
       await project.settings((info) => {
         info.intent = core.parseIntent(body.intent);
@@ -200,4 +241,76 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
     }
   }
   return Response.json({ error: "No such address." }, { status: 404 });
+}
+
+/** The game's store page. Work that opens a browser answers at once, and the screen follows it through the project's state. */
+async function storePage(
+  studio: Studio,
+  project: OpenProject,
+  action: string,
+  body: Record<string, unknown>,
+  text: (name: string) => string,
+): Promise<object> {
+  const { page } = project;
+  const follow = (work: Promise<unknown>) => void work.catch((error) => console.error(error));
+  const free = () => {
+    if (project.isBusy) throw new core.StudioError("The game is being changed right now. Wait for that to finish, or stop it.");
+  };
+  const still = () => {
+    if (project.isUsingPage) throw new core.StudioError("The store page is being used right now. Wait for that to finish.");
+  };
+  switch (action) {
+    case "write": {
+      free();
+      const agent = await studio.checkAgent();
+      if (!agent.ready) throw new core.StudioError(agent.reason);
+      follow(project.writePage());
+      return {};
+    }
+    case "edit":
+      still();
+      page.edit(body);
+      return {};
+    case "offer":
+      still();
+      page.answerOffer(text("field"), body.use === true);
+      return {};
+    case "pictures":
+      free();
+      follow(project.takePictures());
+      return {};
+    case "cover":
+      await project.makeCover(text("picture"));
+      return {};
+    case "remove":
+      still();
+      page.remove(text("picture"));
+      return {};
+    case "compare": {
+      free();
+      const target = text("target");
+      page.check(target, core.openProject(project.root).name);
+      follow(
+        project.comparePage(target).then(() => {
+          if (page.state().compared) studio.rememberItch(project.id, target);
+        }),
+      );
+      return {};
+    }
+    case "save": {
+      free();
+      // The screen names the project and sends back exactly what it showed.
+      const confirmed = page.confirmed(text("confirm"), text("seen"), body.fields);
+      follow(project.savePage(confirmed));
+      return {};
+    }
+    case "dismiss":
+      still();
+      page.dismiss();
+      return {};
+    case "by-hand":
+      page.writeByHand();
+      return {};
+  }
+  throw new core.StudioError("No such address.");
 }

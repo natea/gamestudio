@@ -8,11 +8,23 @@ export type AssetState = ProjectState["assets"][number];
 // The token arrives after the # of the studio's link, so it is never sent in an address.
 const fromLink = location.hash.slice(1);
 if (fromLink) {
-  sessionStorage.setItem("token", fromLink);
+  localStorage.setItem("token", fromLink);
   history.replaceState(null, "", location.pathname);
 }
-const token = sessionStorage.getItem("token") ?? "";
+// Kept in this browser, so a bookmark of the bare address works too.
+const token = localStorage.getItem("token") ?? "";
 const headers = { "x-studio-token": token };
+
+/** Takes the key from a studio link and starts the page again with it. */
+export function openLink(link: string) {
+  const key = link.trim().split("#").pop();
+  if (!key) return;
+  localStorage.setItem("token", key);
+  history.replaceState(null, "", location.pathname);
+  location.reload();
+}
+// Opening the link in a tab that already shows the studio changes only the part after the #, which does not load the page again.
+addEventListener("hashchange", () => openLink(location.hash));
 
 async function answer<T>(response: Response): Promise<T> {
   const body = (await response.json().catch(() => ({ error: "The studio gave an unreadable answer." }))) as T & { error?: string };
@@ -22,7 +34,7 @@ async function answer<T>(response: Response): Promise<T> {
 
 const reach = (path: string, options: RequestInit = {}) =>
   fetch(`/api/${path}`, { ...options, headers: { ...headers, ...options.headers } }).catch(() => {
-    throw new Error("The studio has stopped. Start it again, then open its new link.");
+    throw new Error("The studio has stopped. Start it again, then open its link.");
   });
 
 export const get = async <T>(path: string) => answer<T>(await reach(path));

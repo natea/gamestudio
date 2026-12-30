@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 
+from studio_bridge.diagnose import record
 from studio_bridge.jobs import JobStore
 from studio_bridge.provenance import models_used
 
@@ -14,8 +15,8 @@ from studio_bridge.provenance import models_used
 class FakeDeepy:
     unavailable_reason = ""
 
-    def __init__(self, folder, hang=False, outputs=("a.jpg",), says="Thinking", crash=""):
-        self.crash = crash
+    def __init__(self, folder, hang=False, outputs=("a.jpg",), says="Thinking", crash="", deaf=False, waiting=False):
+        self.crash, self.deaf, self.waiting = crash, deaf, waiting
         self.folder, self.hang, self.outputs, self.prompts, self.says, self.sessions = Path(folder), hang, outputs, [], says, []
 
     def run(self, prompt, **options):
@@ -28,10 +29,14 @@ class FakeDeepy:
             paths.append({"path": str(path)})
 
         def events():
+            while self.waiting:
+                yield NS(kind="queued", data=None)
+                while self.waiting:
+                    time.sleep(0.01)
             yield NS(kind="status", data={"text": self.says})
             for path in paths:
                 yield NS(kind="output", data=path)
-            while self.hang and not stop.is_set():
+            while self.hang and (self.deaf or not stop.is_set()):
                 time.sleep(0.01)
 
         job = NS(events=events, cancel=stop.set, result=lambda: NS(status="cancelled" if stop.is_set() or self.crash else "done", reply=self.crash or "ok", outputs=paths, error=None))
@@ -60,8 +65,8 @@ class Jobs(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
 
-    def store(self, deepy, read=settings):
-        store = JobStore(self.tmp / "store", lambda: deepy, read, models_used, {"cutout": (copy, ".png", True)})
+    def store(self, deepy, read=settings, **options):
+        store = JobStore(self.tmp / "store", lambda: deepy, read, models_used, {"cutout": (copy, ".png", True)}, **options)
         store.start()
         self.addCleanup(lambda: setattr(store, "stopping", True))
         return store
@@ -174,6 +179,120 @@ class Jobs(unittest.TestCase):
     def test_rejects_paths_as_ids(self):
         with self.assertRaises(ValueError):
             self.store(FakeDeepy(self.tmp)).submit(self.request("../x"))
+
+    # When Deepy hangs. A "deaf" Deepy ignores the request to stop, as it did on 2026-12-18.
+
+    def hung(self, deepy, idle=True, can_restart=True):
+        """A store with short limits. Returns it with the list of restarts it asked for."""
+        restarts = []
+        store = self.store(deepy, gpu_idle=lambda: idle, restart=lambda: restarts.append(1) or can_restart, record=record)
+        store.quiet_seconds, store.grace_seconds = 0.2, 0.1
+        return store, restarts
+
+    def until(self, check):
+        for _ in range(500):
+            if check():
+                return
+            time.sleep(0.01)
+        self.fail("it never happened")
+
+    def test_deaf_deepy_at_the_time_limit_restarts_and_uses_the_file(self):
+        store, restarts = self.hung(FakeDeepy(self.tmp, hang=True, deaf=True), idle=False)
+        store.least_seconds = 0.2
+        store.submit(self.request())
+        store.jobs["j1"]["limit_minutes"] = 0
+        self.until(lambda: restarts)
+        after = FakeDeepy(self.tmp)
+        job = self.wait(self.store(after), "j1", "ready")
+        self.assertEqual((job["result"]["file"], after.prompts), (0, []))
+
+    def test_silent_deepy_is_retried_once_then_fails_and_the_queue_goes_on(self):
+        store, restarts = self.hung(FakeDeepy(self.tmp, hang=True, deaf=True, outputs=()))
+        store.submit(self.request())
+        self.until(lambda: restarts)
+        self.assertTrue(store.stuck)
+        self.assertEqual(store.jobs["j1"]["state"], "queued")
+        store, restarts = self.hung(FakeDeepy(self.tmp, hang=True, deaf=True, outputs=()))
+        store.submit(self.request("j2"))
+        self.until(lambda: restarts)
+        self.assertIn("stuck 2 times", store.jobs["j1"]["error"])
+        store = self.store(FakeDeepy(self.tmp))
+        self.assertEqual(store.jobs["j1"]["state"], "failed")
+        self.wait(store, "j2", "ready")
+
+    def test_second_hang_uses_a_finished_file(self):
+        for _ in range(2):
+            store, restarts = self.hung(FakeDeepy(self.tmp, hang=True, deaf=True))
+            store.submit(self.request())
+            self.until(lambda: restarts)
+        after = FakeDeepy(self.tmp)
+        self.wait(self.store(after), "j1", "ready")
+        self.assertEqual(after.prompts, [])
+
+    def test_silent_deepy_that_stops_when_asked_needs_no_restart(self):
+        deepy = FakeDeepy(self.tmp, hang=True, outputs=())
+        store, restarts = self.hung(deepy)
+        store.submit(self.request())
+        self.assertIn("stuck 2 times", self.wait(store, "j1", "failed")["error"])
+        self.assertEqual((len(deepy.prompts), restarts), (2, []))
+
+    def test_a_hang_after_the_last_event_is_noticed(self):
+        deepy, restarts = FakeDeepy(self.tmp), []
+        run, forever = deepy.run, threading.Event()
+        self.addCleanup(forever.set)
+
+        @contextlib.contextmanager
+        def never_closes(*args, **options):
+            with run(*args, **options) as job:
+                yield job
+            forever.wait()
+
+        deepy.run = never_closes
+        store, restarts = self.hung(deepy)
+        store.submit(self.request())
+        self.until(lambda: restarts)
+
+    def test_a_busy_gpu_is_not_a_hang(self):
+        store, restarts = self.hung(FakeDeepy(self.tmp, hang=True, deaf=True), idle=False)
+        store.submit(self.request())
+        time.sleep(0.8)
+        self.assertEqual((store.jobs["j1"]["state"], restarts), ("running", []))
+
+    def test_waiting_for_the_users_own_work_is_not_a_hang(self):
+        deepy = FakeDeepy(self.tmp, waiting=True)
+        store, restarts = self.hung(deepy)
+        store.submit(self.request())
+        time.sleep(0.8)
+        self.assertEqual((store.jobs["j1"]["state"], restarts), ("running", []))
+        deepy.waiting = False
+        self.wait(store, "j1", "ready")
+
+    def test_cancelling_a_deaf_deepy(self):
+        store, restarts = self.hung(FakeDeepy(self.tmp, hang=True, deaf=True), idle=True)
+        store.submit(self.request())
+        self.wait(store, "j1", "running")
+        store.cancel("j1")
+        self.until(lambda: restarts)
+        self.assertEqual(self.store(FakeDeepy(self.tmp)).jobs["j1"]["state"], "cancelled")
+
+    def test_a_late_answer_does_not_undo_the_recovery(self):
+        deepy = FakeDeepy(self.tmp, hang=True, deaf=True, outputs=())
+        store, restarts = self.hung(deepy)
+        store.submit(self.request())
+        self.until(lambda: restarts)
+        deepy.hang = False
+        store.thread.join(2)
+        self.assertFalse(store.thread.is_alive())
+        self.assertEqual(store.jobs["j1"]["state"], "queued")
+
+    def test_the_record_shows_what_was_running(self):
+        store, restarts = self.hung(FakeDeepy(self.tmp, hang=True, deaf=True), can_restart=False)
+        store.submit(self.request())
+        self.until(lambda: restarts)
+        text = (store.folder("j1") / "hang-2.txt").read_text()
+        self.assertIn("did not stop when asked", text)
+        self.assertIn("in events", text)  # the line the fake is stuck on
+        self.assertIn("Restart WanGP", store.stuck)
 
 
 if __name__ == "__main__":

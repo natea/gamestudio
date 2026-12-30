@@ -17,7 +17,9 @@
       "dependencies": {
         "@studio/agent-runner": "workspace:*",
         "@studio/core": "workspace:*",
+        "@studio/itch-page": "workspace:*",
         "@studio/playtest": "workspace:*",
+        "@studio/render-higgsfield": "workspace:*",
         "@studio/render-wangp": "workspace:*",
         "preact": "^11.3.0",
         "three": "0.187.0",
@@ -35,8 +37,21 @@
     "packages/core": {
       "name": "@studio/core",
     },
+    "packages/itch-page": {
+      "name": "@studio/itch-page",
+      "dependencies": {
+        "@studio/core": "workspace:*",
+        "@studio/playtest": "workspace:*",
+      },
+    },
     "packages/playtest": {
       "name": "@studio/playtest",
+    },
+    "packages/render-higgsfield": {
+      "name": "@studio/render-higgsfield",
+      "dependencies": {
+        "@studio/core": "workspace:*",
+      },
     },
     "packages/render-wangp": {
       "name": "@studio/render-wangp",
@@ -76,7 +91,11 @@
 
     "@studio/core": ["@studio/core@workspace:packages/core"],
 
+    "@studio/itch-page": ["@studio/itch-page@workspace:packages/itch-page"],
+
     "@studio/playtest": ["@studio/playtest@workspace:packages/playtest"],
+
+    "@studio/render-higgsfield": ["@studio/render-higgsfield@workspace:packages/render-higgsfield"],
 
     "@studio/render-wangp": ["@studio/render-wangp@workspace:packages/render-wangp"],
 

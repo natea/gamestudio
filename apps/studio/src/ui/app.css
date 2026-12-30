@@ -175,6 +175,7 @@ input[type="checkbox"] {
 
 .top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   padding: 0.4rem 0.75rem;
@@ -503,6 +504,25 @@ input[type="checkbox"] {
   border-radius: 8px;
   background: #000;
 }
+.stage iframe.filling {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  height: 100dvh;
+  border-radius: 0;
+}
+.leave {
+  position: fixed;
+  top: 0.5rem;
+  left: 50%;
+  z-index: 11;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  opacity: 0.6;
+}
 .under {
   display: flex;
   align-items: center;
@@ -818,4 +838,84 @@ form.inline.dragging {
 .itch-page {
   font-size: 1.15rem;
   font-weight: 600;
+}
+
+/* The game's store page */
+.game-page .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+}
+.page,
+.page .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.game-page h4 {
+  margin: 1rem 0 0;
+}
+.words {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.words.preview {
+  white-space: normal;
+  padding: 0.75rem 0;
+}
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shots li {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+  opacity: 0.6;
+}
+.shots li.chosen {
+  opacity: 1;
+}
+.shots img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+  border-radius: 6px;
+}
+.changes {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.changes .sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+}
+.changes .words {
+  max-height: 12rem;
+  margin: 0;
+  overflow: auto;
+}
+.words.preview :is(p, ul, ol) + :is(p, ul, ol) {
+  margin-top: 0.6rem;
+}
+.words.preview ul {
+  padding-left: 1.2rem;
+  list-style: disc;
+}
+.edited {
+  color: var(--warn);
+}
+.changes .sides span {
+  color: var(--soft);
+}
+.page code {
+  overflow-wrap: anywhere;
 }
