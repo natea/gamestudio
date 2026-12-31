@@ -22,6 +22,26 @@
       "terms": "Higgsfield claims no ownership of what you make and does not restrict selling it (section 4.4). It may train on what you send and make, unless you are an Enterprise customer (section 16.5). Its pricing page says the free plan has no commercial use."
     },
     {
+      "id": "higgsfield-gpt-image-2-6",
+      "name": "GPT Image 2.6, made at Higgsfield",
+      "match": ["gpt_image_2_6", "aurora-img-alpha"],
+      "class": "allowed",
+      "license": "OpenAI's terms, and Higgsfield's Terms of Use",
+      "link": "https://higgsfield.ai/terms-of-use-agreement",
+      "reviewed": "2026-12-22",
+      "terms": "OpenAI gives the customer ownership of what the model makes. Do not train competing models with it. Higgsfield claims no ownership and does not restrict selling it (section 4.4). It may train on what you send and make, unless you are an Enterprise customer (section 16.5). Its pricing page says the free plan has no commercial use."
+    },
+    {
+      "id": "higgsfield-nano-banana-3",
+      "name": "Nano Banana 3, made at Higgsfield",
+      "match": ["nano_banana_3"],
+      "class": "allowed",
+      "license": "Google's terms, and Higgsfield's Terms of Use",
+      "link": "https://higgsfield.ai/terms-of-use-agreement",
+      "reviewed": "2026-12-22",
+      "terms": "Google claims no ownership of what the model makes. Pictures carry Google's invisible SynthID watermark. Higgsfield claims no ownership and does not restrict selling it (section 4.4). It may train on what you send and make, unless you are an Enterprise customer (section 16.5). Its pricing page says the free plan has no commercial use."
+    },
+    {
       "id": "twinflow-z-image-turbo",
       "name": "TwinFlow Z-Image Turbo",
       "match": ["z_image_twinflow_turbo"],

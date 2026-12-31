@@ -63,3 +63,29 @@ When Higgsfield refuses or fails a request, including a moderation refusal or a 
 #### Scenario: Moderation refusal
 - **WHEN** Higgsfield refuses a fighting game's sprite as unsafe content
 - **THEN** the asset says it was refused by Higgsfield, nothing is charged, and "Make again" offers WanGP
+
+### Requirement: Higgsfield can be reached with the plan's sign-in or with an API key
+The studio SHALL offer two ways to make pictures at Higgsfield: with the Higgsfield CLI's own sign-in, spending the user's plan credits, and with an API key, spending the API balance. Each SHALL be connected and removed separately, and the pictures choice SHALL offer only what is connected. The studio SHALL NOT read or store the CLI's sign-in.
+
+#### Scenario: Connecting the plan route
+- **WHEN** the Higgsfield CLI is installed and signed in and the user clicks Connect for the plan route
+- **THEN** Settings shows the credits left and the price of one picture, and pictures are made with the plan from then on
+
+#### Scenario: CLI not signed in
+- **WHEN** the user clicks Connect and the CLI is installed but not signed in
+- **THEN** Settings says to run `higgsfield auth login` in a terminal, and the pictures choice does not change
+
+#### Scenario: Switching routes with a job running
+- **WHEN** a picture is being made with the plan and the user switches pictures to the API key
+- **THEN** that picture still arrives from the plan route, and new pictures use the API key
+
+### Requirement: The user chooses the plan route's picture model
+For the plan route the studio SHALL let the user choose between the reviewed picture models, with the price of one picture shown for the chosen model. Every picture SHALL wait for the user's approval, with the estimated total shown.
+
+#### Scenario: Choosing the cheaper model
+- **WHEN** the user changes the model from GPT Image 2.6 to Nano Banana 3
+- **THEN** Settings shows the new price per picture and later pictures are made with Nano Banana 3
+
+#### Scenario: A sprite with a style reference
+- **WHEN** the user approves a sprite for a game that has a style reference
+- **THEN** the reference is sent with the request, and the sprite arrives transparent and within the asset's size limits

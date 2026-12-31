@@ -20,10 +20,17 @@ export function finish(data: Uint8Array, wanted: { cutout?: boolean; longest?: n
   let picture = read(data);
   if (!picture) return data;
   const small = !wanted.longest || Math.max(picture.width, picture.height) <= wanted.longest;
-  if (!wanted.cutout && small) return data;
-  if (wanted.cutout) cutout(picture);
+  // A model that already cleared the background did it better than a cutout by color can.
+  const cut = wanted.cutout === true && !seeThrough(picture);
+  if (!cut && small) return data;
+  if (cut) cutout(picture);
   if (!small) picture = shrink(picture, wanted.longest!);
   return write(picture);
+}
+
+function seeThrough({ pixels }: Picture) {
+  for (let at = 3; at < pixels.length; at += 4) if (pixels[at]! < 255) return true;
+  return false;
 }
 
 /** Clears what is connected to the border and has the border's color. Closed holes inside the subject stay filled. */

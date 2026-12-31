@@ -17,7 +17,7 @@ import {
 import * as core from "@studio/core";
 import { ItchPage } from "@studio/itch-page";
 import { findChrome, playtest, type Share } from "@studio/playtest";
-import { HiggsfieldApiProvider } from "@studio/render-higgsfield";
+import { HiggsfieldApiProvider, HiggsfieldProvider, type Runner } from "@studio/render-higgsfield";
 import { checkAddress, WanGPProvider } from "@studio/render-wangp";
 import { type Home, keychain, type SavedModel, type SecretStore, type Settings } from "./home.ts";
 import { OpenProject } from "./project.ts";
@@ -33,6 +33,8 @@ export interface StudioOptions {
   connect?: (settings: { address: string; networkIsPrivate?: boolean; password?: string }) => core.RenderProvider;
   /** Tests can supply an address for Higgsfield. */
   higgsfieldApi?: string;
+  /** Tests can supply a stand-in for the Higgsfield CLI. */
+  higgsfieldCli?: Runner;
   butler?: string;
   /** Tests can supply a stand-in for itch.io. */
   itch?: ItchPage;
@@ -54,6 +56,11 @@ const realChecks: Checks = {
 
 const keyName = (address: string) => `model ${address}`;
 const HIGGSFIELD = "higgsfield api key";
+/** The picture models of the plan route that are on the reviewed list, as the CLI names them. The first is the usual one. */
+export const PLAN_MODELS = [
+  { id: "gpt_image_2_6", name: "GPT Image 2.6" },
+  { id: "nano_banana_3", name: "Nano Banana 3 (cheaper)" },
+];
 const PICTURES: core.AssetType[] = ["image", "sprite", "texture"];
 const TYPES: core.AssetType[] = [...PICTURES, "model", "music", "sfx", "voice"];
 
@@ -74,6 +81,8 @@ export class Studio {
   private higgsfield: HiggsfieldApiProvider | null = null;
   private higgsfieldHealth: core.HostHealth | null = null;
   private higgsfieldNote = "";
+  private plan: HiggsfieldProvider | null = null;
+  private planHealth: core.HostHealth | null = null;
   private secrets: SecretStore;
   /** Set when the system has no keychain: the password is then kept only until the studio closes. */
   private remembered: string | null = null;
@@ -96,6 +105,10 @@ export class Studio {
     if (higgsfieldKey) {
       this.higgsfield = this.makeHiggsfield(higgsfieldKey);
       void this.checkHiggsfield().catch((error) => console.error(error));
+    }
+    if (this.settings.higgsfieldPlan) {
+      this.plan = this.makePlan(this.settings.higgsfieldPlan.model);
+      void this.checkPlan().catch((error) => console.error(error));
     }
     for (const saved of Object.values(this.settings.models ?? {})) {
       const key = saved?.server && (await this.secrets.get(keyName(saved.server.address)).catch(() => null));
@@ -317,13 +330,12 @@ export class Studio {
       if (!this.higgsfield) throw new core.StudioError("Paste your Higgsfield API key first.");
       return this.checkHiggsfield();
     }
-    // The console's secret already begins with the key's ID, and people add the ID in front again.
+    // Some keys already begin with their ID, and people add the ID in front again.
     const [id, ...rest] = key.split(":");
     if (rest.length === 2 && rest[0] === id) key = rest.join(":");
-    if (!/^[\x21-\x7e]+:[\x21-\x7e]+$/.test(key))
-      throw new core.StudioError(
-        "That is not a whole Higgsfield secret. Paste the secret exactly as the console shows it: it begins with the key's ID, then a colon.",
-      );
+    // The shape of a key is Higgsfield's to judge: only text that cannot be one is turned away here.
+    if (!/^[\x21-\x7e]+$/.test(key))
+      throw new core.StudioError("That is not a whole Higgsfield API key. Paste the key copied from open.higgsfield.ai as it is.");
     const higgsfield = this.makeHiggsfield(key);
     const health = await higgsfield.health();
     if (health.refused) throw new core.StudioError(health.reason);
@@ -340,20 +352,59 @@ export class Studio {
     await this.secrets.set(HIGGSFIELD, null).catch(() => {});
     this.higgsfield = null;
     this.higgsfieldHealth = null;
-    this.setPictures("wangp");
+    if (this.settings.pictures === "higgsfield") this.setPictures("wangp");
+  }
+
+  private makePlan = (model: string) =>
+    new HiggsfieldProvider({
+      folder: join(this.options.home.folder, "higgsfield-plan"),
+      models: { image: model, "3d": "hyper3d_rodin_v2_5_fast_text_to_3d" },
+      run: this.options.higgsfieldCli,
+    });
+
+  async checkPlan() {
+    const { plan } = this;
+    const found = (await plan?.health()) ?? null;
+    if (plan === this.plan) this.planHealth = found;
+  }
+
+  /**
+   * Makes pictures with the Higgsfield CLI's own sign-in and the plan's credits from now on. The studio never reads that
+   * sign-in: it only asks the CLI whether it works. Nothing is kept when it does not.
+   */
+  async setPlan(model: unknown) {
+    const wanted = model || this.settings.higgsfieldPlan?.model || PLAN_MODELS[0]!.id;
+    if (!PLAN_MODELS.some((one) => one.id === wanted)) throw new core.StudioError("Choose one of the listed picture models.");
+    const plan = this.makePlan(String(wanted));
+    const health = await plan.health();
+    if (!health.ready) throw new core.StudioError(health.reason);
+    this.plan = plan;
+    this.planHealth = health;
+    this.settings.higgsfieldPlan = { model: String(wanted) };
+    this.setPictures("higgsfield-plan");
+  }
+
+  removePlan() {
+    this.plan = null;
+    this.planHealth = null;
+    this.settings.higgsfieldPlan = undefined;
+    if (this.settings.pictures === "higgsfield-plan") this.setPictures("wangp");
+    else this.options.home.save(this.settings);
   }
 
   setPictures(maker: unknown) {
-    if (maker !== "wangp" && maker !== "higgsfield") throw new core.StudioError("Choose WanGP or Higgsfield.");
-    if (maker === "higgsfield" && !this.higgsfield) throw new core.StudioError("Connect Higgsfield first.");
-    this.settings.pictures = maker === "higgsfield" ? maker : undefined;
+    if (maker !== "wangp" && maker !== "higgsfield" && maker !== "higgsfield-plan")
+      throw new core.StudioError("Choose WanGP or Higgsfield.");
+    if (maker === "higgsfield" && !this.higgsfield) throw new core.StudioError("Connect Higgsfield with an API key first.");
+    if (maker === "higgsfield-plan" && !this.plan) throw new core.StudioError("Connect Higgsfield with your plan first.");
+    this.settings.pictures = maker === "wangp" ? undefined : maker;
     this.options.home.save(this.settings);
   }
 
   /** The maker the user chose for a type, or the one that already has a job. */
   private maker(type: core.AssetType, has?: core.MakerId): core.RenderProvider | null {
     const chosen = has ?? (PICTURES.includes(type) && this.settings.pictures ? this.settings.pictures : "wangp");
-    return chosen === "higgsfield" ? this.higgsfield : this.provider;
+    return chosen === "higgsfield" ? this.higgsfield : chosen === "higgsfield-plan" ? this.plan : this.provider;
   }
 
   setLimits(input: { repairs?: number; minutes?: number; askBeforeMaking?: boolean }) {
@@ -426,6 +477,8 @@ export class Studio {
       host: host ? { ...host, health: this.health, note: this.note } : null,
       hostSkipped: hostSkipped === true,
       higgsfield: this.higgsfield && { health: this.higgsfieldHealth, note: this.higgsfieldNote },
+      /** The Higgsfield CLI's sign-in and the plan's credits. */
+      higgsfieldPlan: this.plan && { health: this.planHealth, model: this.settings.higgsfieldPlan?.model ?? "", models: PLAN_MODELS },
       pictures: this.settings.pictures ?? "wangp",
       /** The types something is connected for, and those that cost money each time. */
       makes: TYPES.filter((type) => this.maker(type) !== null),
