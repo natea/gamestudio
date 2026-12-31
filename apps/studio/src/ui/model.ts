@@ -9,7 +9,7 @@ export async function showModel(canvas: HTMLCanvasElement, url: string): Promise
   renderer.setPixelRatio(devicePixelRatio);
   renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
   const scene = new Scene();
-  scene.background = new Color("#3a4046");
+  scene.background = new Color("#d5dade");
   const light = new DirectionalLight("#fff", 2.5);
   light.position.set(2, 4, 3);
   scene.add(model, light, new AmbientLight("#fff", 1.5));
