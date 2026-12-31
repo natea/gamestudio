@@ -22,6 +22,15 @@ const KIND: Record<string, string> = {
   sfx: "Sound effect",
   voice: "Voice",
 };
+const PLURAL: Record<string, string> = {
+  image: "Pictures",
+  sprite: "Sprites",
+  texture: "Textures",
+  model: "3D models",
+  music: "Music",
+  sfx: "Sound effects",
+  voice: "Voices",
+};
 const SOUND = ["music", "sfx", "voice"];
 const ACTIVE = ["queued", "running", "disconnected"];
 
@@ -65,11 +74,57 @@ function Linked({ text }: { text: string }) {
   );
 }
 
+/** How far ahead of the screen a preview starts to load, in screen heights, so it is ready by the time it is scrolled to. */
+const AHEAD = 2;
+const waiting = new Set<() => void>();
+const look = () => {
+  for (const check of [...waiting]) check();
+};
+let timer: ReturnType<typeof setInterval> | undefined;
+function watch(check: () => void) {
+  if (!waiting.size) {
+    // Capturing hears every scrolling box on the page. The timer covers a layout that moves without a scroll.
+    addEventListener("scroll", look, { capture: true, passive: true });
+    addEventListener("resize", look);
+    timer = setInterval(look, 1000);
+  }
+  waiting.add(check);
+  return () => {
+    waiting.delete(check);
+    if (waiting.size) return;
+    removeEventListener("scroll", look, { capture: true });
+    removeEventListener("resize", look);
+    clearInterval(timer);
+  };
+}
+
+/** True from the moment the element is on the screen or close enough to be scrolled to soon. It stays true. */
+function useNear(element: { current: HTMLElement | null }) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near) return;
+    const check = () => {
+      const box = element.current?.getBoundingClientRect();
+      if (!box || (!box.width && !box.height)) return;
+      const tall = innerHeight;
+      const wide = innerWidth;
+      if (box.top < tall * (1 + AHEAD) && box.bottom > -tall && box.left < wide * (1 + AHEAD) && box.right > -wide) setNear(true);
+    };
+    const stop = watch(check);
+    check();
+    return stop;
+  }, [near, element]);
+  return near;
+}
+
 function Media({ path, type, format, label }: { path: string; type: string; format: string; label: string }) {
   const [url, setUrl] = useState("");
   const [problem, setProblem] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
+  const place = useRef<HTMLSpanElement>(null);
+  const near = useNear(place);
   useEffect(() => {
+    if (!near) return;
     let made = "";
     let gone = false;
     fileUrl(path, MIME[format] ?? "application/octet-stream").then(
@@ -86,7 +141,7 @@ function Media({ path, type, format, label }: { path: string; type: string; form
       gone = true;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [path, format]);
+  }, [path, format, near]);
   useEffect(() => {
     if (type !== "model" || !url || !canvas.current) return;
     let gone = false;
@@ -104,7 +159,12 @@ function Media({ path, type, format, label }: { path: string; type: string; form
     };
   }, [url, type]);
   if (problem) return <span class="empty">{problem}</span>;
-  if (!url) return <span class="empty">Loading…</span>;
+  if (!url)
+    return (
+      <span class="empty" ref={place} data-waiting={near ? undefined : ""}>
+        Loading…
+      </span>
+    );
   if (type === "model") return <canvas ref={canvas} aria-label={`${label}. Drag to turn it.`} />;
   // biome-ignore lint/a11y/useMediaCaption: generated music and effects have no words to caption.
   if (SOUND.includes(type)) return <audio controls src={url} aria-label={label} />;
@@ -132,12 +192,18 @@ export function Assets({
   connect: () => void;
 }) {
   const [left, setLeft] = useState<string[]>([]);
+  const [only, setOnly] = useState("");
   const { busy, error, run } = useAction();
   const base = `projects/${state.id}`;
   const open = state.assets.filter(
     (asset) => (asset.proposal || (!asset.current && !asset.problem)) && !asset.needs.length && !ACTIVE.includes(asset.job?.state ?? ""),
   );
-  const makeable = open.filter((asset) => makes.includes(asset.type));
+  // The types this game has, in the order they are always listed. One type alone needs no choice.
+  const kinds = Object.keys(KIND).filter((type) => state.assets.some((asset) => asset.type === type));
+  const kind = kinds.length > 1 && kinds.includes(only) ? only : "";
+  const shown = kind ? state.assets.filter((asset) => asset.type === kind) : state.assets;
+  // With one type shown, the button makes that type only, so nothing out of sight is made.
+  const makeable = open.filter((asset) => makes.includes(asset.type) && shown.includes(asset));
   const picked = makeable.filter((asset) => !left.includes(asset.id));
   const chosen = picked.map((asset) => asset.id);
   const charged = picked.filter((asset) => paid.includes(asset.type)).length;
@@ -193,8 +259,19 @@ export function Assets({
           ))}
       </header>
       <Problem text={error} />
+      {kinds.length > 1 && (
+        <fieldset class="kinds" data-test="kinds">
+          <legend>Show</legend>
+          {["", ...kinds].map((type) => (
+            <button key={type} type="button" aria-pressed={kind === type} onClick={() => setOnly(type)}>
+              {type ? PLURAL[type] : "All"}{" "}
+              <small>{type ? state.assets.filter((asset) => asset.type === type).length : state.assets.length}</small>
+            </button>
+          ))}
+        </fieldset>
+      )}
       <ul>
-        {inOrder(state.assets).map((asset) => (
+        {inOrder(shown).map((asset) => (
           <AssetRow
             key={asset.id}
             asset={asset}

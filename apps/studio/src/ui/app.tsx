@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { get, openLink, type ProjectState, post, type StudioState } from "./api.ts";
 import { Assets } from "./assets.tsx";
 import { AttachButton, Chips, MessageFiles, pasted, useAttachments, useDrop } from "./attach.tsx";
-import { Problem, time, useAction } from "./bits.tsx";
+import { Elapsed, Problem, useAction } from "./bits.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
@@ -286,7 +286,7 @@ function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) 
           <div class="work" data-test="work">
             <div class="row">
               <strong>{work.stage}</strong>
-              <span>{time(work.seconds)}</span>
+              <Elapsed seconds={work.seconds} />
               {(work.kind === "request" || work.kind === "page") && (
                 <button
                   type="button"
