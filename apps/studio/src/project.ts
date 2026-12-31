@@ -648,7 +648,7 @@ export class OpenProject {
       })),
       problems: core.releaseProblems(manifest.assets, info),
       // Time at a paid service is not time on the user's own graphics card.
-      cost: core.costSummary(jobs.filter((job) => job.maker !== "higgsfield")),
+      cost: core.costSummary(jobs.filter((job) => !job.maker || job.maker === "wangp")),
       release: await this.releaseState(info, checkpoints),
       page: this.page.state(),
       disclosure: core.disclosure(info, manifest, this.page.textByAi),

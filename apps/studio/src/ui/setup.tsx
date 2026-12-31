@@ -117,42 +117,24 @@ export function HiggsfieldForm({ state, refresh }: { state: StudioState; refresh
         send("higgsfield", { key });
       }}
     >
-      <p>
-        Higgsfield makes pictures, sprites and textures on its own computers, so you need no graphics card. It charges your Higgsfield API
-        balance for each one, and nothing is made until you approve it. Sounds and 3D models still need WanGP.
-      </p>
+      <p>A Higgsfield API key reaches one reviewed model, Z-Image Turbo. It charges your Higgsfield API balance for each picture.</p>
       <HiggsfieldStatus state={state} />
-      {higgsfield && (
-        <label>
-          Pictures are made by
-          <select
-            value={state.pictures}
-            disabled={busy}
-            onChange={(event) => send("pictures", { maker: event.currentTarget.value })}
-            data-test="pictures"
-          >
-            <option value="higgsfield">Higgsfield</option>
-            <option value="wangp">WanGP</option>
-          </select>
-        </label>
-      )}
       <label>
-        API key secret
+        API key
         <input
           type="password"
           autocomplete="off"
           value={key}
-          placeholder={higgsfield ? "Leave empty to keep the saved one" : "Paste the secret here"}
+          placeholder={higgsfield ? "Leave empty to keep the saved one" : "Paste the API key here"}
           required={!higgsfield}
           onInput={(event) => setKey(event.currentTarget.value)}
           data-test="higgsfield-key"
         />
       </label>
       <p class="note">
-        Paste only the key's <strong>secret</strong>, the long text the console shows when you make the key. It already begins with the
-        key's ID, so don't put the ID in front of it. Make a key and add to its balance at{" "}
-        <a href="https://console.higgsfield.ai" target="_blank" rel="noreferrer">
-          console.higgsfield.ai
+        Paste the API key copied from open.higgsfield.ai. Paste it as-is. Make a key and add to its balance at{" "}
+        <a href="https://open.higgsfield.ai/api-keys" target="_blank" rel="noreferrer">
+          open.higgsfield.ai
         </a>
         . That balance is separate from a Higgsfield plan's credits. The key is kept in this computer's keychain. The descriptions of your
         assets are sent to Higgsfield, which may train on them and on the pictures.
@@ -160,7 +142,7 @@ export function HiggsfieldForm({ state, refresh }: { state: StudioState; refresh
       <Problem text={error} />
       <div class="row">
         <button type="submit" class="main" disabled={busy} data-test="higgsfield-save">
-          {busy ? "Checking…" : higgsfield ? "Save and check" : "Connect"}
+          {busy ? "Checking…" : higgsfield ? "Save and check" : "Connect API key"}
         </button>
         {higgsfield && (
           <button type="button" disabled={busy} onClick={() => send("higgsfield/remove")}>
@@ -169,6 +151,107 @@ export function HiggsfieldForm({ state, refresh }: { state: StudioState; refresh
         )}
       </div>
     </form>
+  );
+}
+
+/** Who makes the pictures, out of what is connected. */
+export function PicturesChoice({ state, refresh }: { state: StudioState; refresh: () => void }) {
+  const { busy, error, run } = useAction();
+  if (!state.higgsfield && !state.higgsfieldPlan) return null;
+  return (
+    <>
+      <label>
+        Pictures are made by
+        <select
+          value={state.pictures}
+          disabled={busy}
+          onChange={(event) => {
+            const maker = event.currentTarget.value;
+            void run(async () => {
+              await post("pictures", { maker });
+              refresh();
+            });
+          }}
+          data-test="pictures"
+        >
+          {state.higgsfieldPlan && <option value="higgsfield-plan">Higgsfield, with your plan</option>}
+          {state.higgsfield && <option value="higgsfield">Higgsfield, with an API key</option>}
+          <option value="wangp">WanGP</option>
+        </select>
+      </label>
+      <Problem text={error} />
+    </>
+  );
+}
+
+/** Making pictures with the Higgsfield CLI's own sign-in, which spends the plan's credits. */
+export function HiggsfieldPlanForm({ state, refresh }: { state: StudioState; refresh: () => void }) {
+  const plan = state.higgsfieldPlan;
+  const { busy, error, run } = useAction();
+  const send = (path: string, body: object = {}) =>
+    void run(async () => {
+      await post(path, body);
+      refresh();
+    });
+  return (
+    <div class="stack" data-test="higgsfield-plan">
+      <p>
+        The Higgsfield program on this computer reaches the better picture models and spends your plan's credits. They follow the game's
+        style and make transparent sprites themselves.
+      </p>
+      <PlanStatus state={state} />
+      {plan && (
+        <label>
+          Picture model
+          <select
+            value={plan.model}
+            disabled={busy}
+            onChange={(event) => send("higgsfield-plan", { model: event.currentTarget.value })}
+            data-test="plan-model"
+          >
+            {plan.models.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p class="note">
+        Install the program from{" "}
+        <a href="https://higgsfield.ai" target="_blank" rel="noreferrer">
+          higgsfield.ai
+        </a>{" "}
+        and run <code>higgsfield auth login</code> in a terminal once. The studio never sees that sign-in. The descriptions of your assets
+        and the game's style picture are sent to Higgsfield, which may train on them and on the pictures.
+      </p>
+      <Problem text={error} />
+      <div class="row">
+        <button type="button" class="main" disabled={busy} onClick={() => send("higgsfield-plan")} data-test="plan-connect">
+          {busy ? "Checking…" : plan ? "Check again" : "Connect"}
+        </button>
+        {plan && (
+          <button type="button" disabled={busy} onClick={() => send("higgsfield-plan/remove")}>
+            Disconnect
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PlanStatus({ state }: { state: StudioState }) {
+  const plan = state.higgsfieldPlan;
+  if (!plan) return <p class="note">Not connected.</p>;
+  const { health } = plan;
+  if (!health) return <p class="note">Checking Higgsfield…</p>;
+  const left = health.balance ? ` You have ${health.balance.credits} credits left, about $${health.balance.usd.toFixed(2)}.` : "";
+  return (
+    <div class={`note ${health.ready ? "good" : "warn"}`} data-test="plan-status">
+      {health.ready
+        ? `Higgsfield is signed in.${health.price ? ` A picture costs about $${health.price.usd.toFixed(3)}.` : ""}${left}`
+        : `Higgsfield is not ready. ${health.reason}`}
+    </div>
   );
 }
 
@@ -379,6 +462,14 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
       </section>
       <section>
         <h3>Higgsfield</h3>
+        <p>
+          Higgsfield makes pictures, sprites and textures on its own computers, so you need no graphics card. Each one costs money, and
+          nothing is made until you approve it. Sounds and 3D models still need WanGP.
+        </p>
+        <PicturesChoice state={state} refresh={refresh} />
+        <h4>With your plan</h4>
+        <HiggsfieldPlanForm state={state} refresh={refresh} />
+        <h4>With an API key</h4>
         <HiggsfieldForm state={state} refresh={refresh} />
       </section>
       <section class="stack">

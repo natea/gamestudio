@@ -20,7 +20,9 @@ export interface Settings {
   /** The user chose to start without a render host. */
   hostSkipped?: boolean;
   /** Who makes images, sprites and textures. WanGP when missing. The Higgsfield key is in the keychain. */
-  pictures?: "higgsfield";
+  pictures?: "higgsfield" | "higgsfield-plan";
+  /** Set when the user connected the Higgsfield CLI's own sign-in. The sign-in itself stays with the CLI. */
+  higgsfieldPlan?: { model: string };
   repairs: number;
   minutes: number;
   /** Wait for the user to approve each asset, for example when every job costs money. Off by default. */

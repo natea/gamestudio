@@ -39,6 +39,7 @@ export function fakeCli(file = "http://127.0.0.1:1/missing.png") {
     const [group, command, ...rest] = args;
     if (group === "version") return { code: 0, out: "higgsfield 1.2.5 (40af5c2) built 2026-12-21T11:21:39Z\n", err: "" };
     if (group === "account") return ok({ credits: state.credits, email: "someone@example.com", subscription_plan_type: "plus" });
+    if (group === "generate" && command === "cost") return ok({ credits: rest[0] === "nano_banana_3" ? 0.5 : 0.75 });
     if (group === "generate" && command === "create") {
       if (state.createError) {
         const err = state.createError;

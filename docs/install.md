@@ -67,6 +67,27 @@ OpenCode can also use a model on your own server, so building games costs nothin
 
 If WanGP runs on another computer, use HTTPS, an SSH tunnel or a private network such as Tailscale, and set a password in WanGP. Your password is saved in your system's keychain, never in a game.
 
+## Make pictures with Higgsfield (optional)
+
+Higgsfield makes pictures, sprites and textures on its own computers, so you need no graphics card. Each picture costs money from your own Higgsfield account, and the studio asks before it makes any. Music, sound and 3D models still need WanGP. There are two ways to connect, both in Settings under Higgsfield.
+
+**With your plan.** This reaches the better models and spends your plan's credits.
+
+1. Install the Higgsfield program from [higgsfield.ai](https://higgsfield.ai) and run `higgsfield auth login` in a terminal once. The studio never sees that sign-in.
+2. In Settings, under "With your plan", press Connect. The studio shows the price of one picture and the credits you have left.
+3. Choose the picture model:
+
+| Model | About, per picture |
+| --- | --- |
+| GPT Image 2.6 | 0.75 credits, about $0.04 |
+| Nano Banana 3 (cheaper) | 0.5 credits, about $0.025 |
+
+Both follow the game's style picture and make transparent sprites themselves. The price shown in Settings comes from Higgsfield when you connect, so trust it over this table.
+
+**With an API key.** This reaches one model, Z-Image Turbo, and charges your Higgsfield API balance, which is separate from a plan's credits. Make a key at [open.higgsfield.ai](https://open.higgsfield.ai/api-keys) and paste it as it is under "With an API key". It is kept in your system's keychain.
+
+With more than one maker connected, "Pictures are made by" at the top of the section chooses which one new pictures use. The descriptions of your assets, and with a plan the game's style picture, are sent to Higgsfield, which may train on them and on the pictures.
+
 ## Make a game
 
 See [make-a-game.md](make-a-game.md) for the steps from an idea to a release.

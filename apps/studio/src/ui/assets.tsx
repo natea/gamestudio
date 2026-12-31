@@ -188,7 +188,8 @@ export function Assets({
             </button>
           ) : (
             <button type="button" onClick={connect}>
-              Connect WanGP or Higgsfield to make them
+              {/* Higgsfield makes pictures only: sound and music need WanGP. */}
+              Connect WanGP{open.some((asset) => ["image", "sprite", "texture"].includes(asset.type)) ? " or Higgsfield" : ""} to make them
             </button>
           ))}
       </header>

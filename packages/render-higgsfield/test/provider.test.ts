@@ -2,19 +2,28 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HostUnreachable, JobNotFound, type RenderJob, type RenderRequest, StudioError } from "@studio/core";
+import { HostUnreachable, inspect, JobNotFound, type RenderJob, type RenderRequest, StudioError } from "@studio/core";
+import { png } from "../../core/test/samples.ts";
 import { failure, HiggsfieldProvider } from "../src/index.ts";
+import { square } from "./fake-api.ts";
 import { fakeCli } from "./fake-cli.ts";
 
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
 const files = Bun.serve({
   port: 0,
-  fetch: (request) => (new URL(request.url).pathname === "/out.png" ? new Response(PNG) : new Response("gone", { status: 403 })),
+  fetch: (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/out.png") return new Response(PNG);
+    // As GPT Image returns a sprite: larger than asked, background already clear.
+    if (pathname === "/clear.png") return new Response(new Uint8Array(png(1200, 1200)));
+    if (pathname === "/solid.png") return new Response(new Uint8Array(square()));
+    return new Response("gone", { status: 403 });
+  },
 });
 afterAll(() => files.stop(true));
 
-const make = (options: { lostAfterMs?: number } = {}) => {
-  const cli = fakeCli(`${files.url}out.png`);
+const make = ({ file = "out.png", ...options }: { lostAfterMs?: number; file?: string } = {}) => {
+  const cli = fakeCli(`${files.url}${file}`);
   const folder = mkdtempSync(join(tmpdir(), "higgsfield-"));
   const provider = new HiggsfieldProvider({
     folder,
@@ -49,6 +58,31 @@ const follow = async (provider: HiggsfieldProvider, id: string) => {
 };
 
 describe("Higgsfield provider", () => {
+  test("it costs money, says what one picture costs, and has its own name for its jobs", async () => {
+    const { provider, cli } = make();
+    expect(provider).toMatchObject({ paid: true, maker: "higgsfield-plan" });
+    // 0.75 credits at $0.049.
+    expect((await provider.health()).price).toEqual({ usd: 0.037 });
+    expect(cli.state.jobs).toHaveLength(0);
+  });
+
+  test("a sprite the model already cleared is only made smaller", async () => {
+    const { provider } = make({ file: "clear.png" });
+    const wanted = request({ finish: { cutout: true, resize: { longest: 512 } } });
+    await provider.submit(wanted);
+    await follow(provider, wanted.id);
+    const data = await provider.download(wanted.id, 0);
+    expect(inspect(data)).toMatchObject({ format: "png", transparent: true, width: 512, height: 512 });
+  });
+
+  test("a sprite that came back solid is cut out on this computer", async () => {
+    const { provider } = make({ file: "solid.png" });
+    const wanted = request();
+    await provider.submit(wanted);
+    await follow(provider, wanted.id);
+    expect(inspect(await provider.download(wanted.id, 0))).toMatchObject({ format: "png", transparent: true });
+  });
+
   test("health reports the balance in credits and dollars, and no email", async () => {
     const { provider } = make();
     const health = await provider.health();

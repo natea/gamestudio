@@ -7,7 +7,7 @@ import { Problem, time, useAction } from "./bits.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
-import { HiggsfieldStatus, HostStatus, Settings } from "./setup.tsx";
+import { HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
 
 /** Asks for the state again and again, and only passes it on when it changed. */
 function usePolled<T>(path: string | null, every: number) {
@@ -54,7 +54,9 @@ function App() {
   const maker =
     state.pictures === "higgsfield"
       ? { name: "Higgsfield", health: state.higgsfield?.health }
-      : { name: state.host ? "WanGP" : "", health: state.host?.health };
+      : state.pictures === "higgsfield-plan"
+        ? { name: "Higgsfield", health: state.higgsfieldPlan?.health }
+        : { name: state.host ? "WanGP" : "", health: state.host?.health };
   return (
     <>
       <nav class="top">
@@ -170,11 +172,12 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
               <>
                 {studio.host && !studio.host.health?.ready && <HostStatus state={studio} />}
                 {studio.pictures === "higgsfield" && !studio.higgsfield?.health?.ready && <HiggsfieldStatus state={studio} />}
+                {studio.pictures === "higgsfield-plan" && !studio.higgsfieldPlan?.health?.ready && <PlanStatus state={studio} />}
                 <Assets
                   state={state}
                   makes={studio.makes}
                   paid={studio.paid}
-                  price={studio.higgsfield?.health?.price?.usd}
+                  price={(studio.pictures === "higgsfield-plan" ? studio.higgsfieldPlan : studio.higgsfield)?.health?.price?.usd}
                   askFirst={studio.limits.askBeforeMaking || studio.paid.length > 0}
                   refresh={refresh}
                   connect={connect}

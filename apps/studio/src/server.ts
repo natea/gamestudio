@@ -103,6 +103,11 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
     else await studio.setHiggsfield(text("key"));
     return done(studio.state().higgsfield ?? {});
   }
+  if (parts[0] === "higgsfield-plan" && !get) {
+    if (parts[1] === "remove") studio.removePlan();
+    else await studio.setPlan(body.model);
+    return done(studio.state().higgsfieldPlan ?? {});
+  }
   if (parts[0] === "pictures" && !get) {
     studio.setPictures(body.maker);
     return done();
