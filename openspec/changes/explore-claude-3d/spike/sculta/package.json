@@ -1,0 +1,10 @@
+{
+  "name": "sculta-hullyeah-spike",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "bun build.ts" },
+  "dependencies": {
+    "@gltf-transform/core": "^4",
+    "fast-png": "^7"
+  }
+}

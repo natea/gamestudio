@@ -1,0 +1,40 @@
+# The 3D shooter's crate, the same design as ../crate.ts, written in Sculta-Pipe.
+# 1 m cube, Z-up, pivot on the floor. Parts are named by material so the game can recolor them.
+S = 1.0
+h = S / 2
+beam = 0.14
+inset = 0.05
+
+# 12 orange frame beams: a solid cube with three through-cuts leaves exactly the edges.
+frame = box(S, S, S, at=(0, 0, h))
+  | bevel("all", 0.02)
+  | cut(box(S - 2*beam, S - 2*beam, 2, at=(0, 0, h)))
+  | cut(box(2, S - 2*beam, S - 2*beam, at=(0, 0, h)))
+  | cut(box(S - 2*beam, 2, S - 2*beam, at=(0, 0, h)))
+  | mat("painted-orange", color=(0.91, 0.44, 0.12), metallic=0.35, roughness=0.55)
+  | intent("seated")
+
+# One face's panel, brace and bolts, built on the top face around the crate centre (0,0,0),
+# then placed on all six faces with inst(rot=...).
+p = S - 2*beam + 0.02
+pz = h - inset
+_plate = box(p, p, 0.03, at=(0, 0, pz - 0.015))
+_brace = add([box(p * 1.35, 0.07, 0.03, at=(0, 0, pz + 0.015), rot=(0, 0, 45)),
+              box(p * 1.35, 0.07, 0.03, at=(0, 0, pz + 0.015), rot=(0, 0, -45))])
+  | intersect(box(p - 0.02, p - 0.02, 1, at=(0, 0, pz)))
+_bolt = cyl(0.022, 0.03, segs=12, at=(0, 0, pz + 0.02))
+b = p / 2 - 0.06
+_bolts = add([_bolt | move(x, y, 0) for (x, y) in [(b, b), (-b, b), (b, -b), (-b, -b)]])
+
+faces = [(0, 0, 0), (180, 0, 0), (90, 0, 0), (-90, 0, 0), (0, 90, 0), (0, -90, 0)]
+centre = [(0, 0, h) for f in faces]
+inst(_plate | mat("panel-brown", color=(0.35, 0.22, 0.13), metallic=0.2, roughness=0.7) | intent("seated"), at=centre, rot=faces, name="panel")
+inst(_brace | mat("painted-orange", color=(0.91, 0.44, 0.12), metallic=0.35, roughness=0.55) | intent("seated"), at=centre, rot=faces, name="brace")
+inst(_bolts | mat("corner-steel", color=(0.6, 0.57, 0.52), metallic=0.8, roughness=0.35) | intent("seated"), at=centre, rot=faces, name="bolts")
+
+# 8 steel corners, a little proud of the frame.
+c = beam * 1.25
+o = h - c / 2 + 0.01
+_corner = box(c, c, c) | bevel("all", 0.03, segs=2)
+inst(_corner | mat("corner-steel", color=(0.6, 0.57, 0.52), metallic=0.8, roughness=0.35) | intent("seated"),
+     at=[(x, y, h + z) for x in [-o, o] for y in [-o, o] for z in [-o, o]], name="corner")
