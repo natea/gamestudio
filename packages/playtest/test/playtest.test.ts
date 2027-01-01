@@ -91,13 +91,16 @@ test.skipIf(process.platform === "win32")(
     const runner = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env, TMPDIR: folder }, stdout: "pipe" });
     const running = async () =>
       (await new Response(Bun.spawn(["ps", "-Ao", "command"]).stdout).text()).includes(`--user-data-dir=${folder}`);
+    // On Linux Chrome also leaves a small folder of its own here, so only the profile counts.
+    const profiles = () => readdirSync(folder).filter((name) => name.startsWith("playtest-"));
     try {
       await runner.stdout.getReader().read();
       expect(await running()).toBe(true);
+      expect(profiles()).toHaveLength(1);
       runner.kill("SIGKILL");
-      for (let i = 0; i < 100 && ((await running()) || readdirSync(folder).length); i++) await Bun.sleep(100);
+      for (let i = 0; i < 100 && ((await running()) || profiles().length); i++) await Bun.sleep(100);
       expect(await running()).toBe(false);
-      expect(readdirSync(folder)).toEqual([]);
+      expect(profiles()).toEqual([]);
     } finally {
       runner.kill("SIGKILL");
       rmSync(folder, { recursive: true, force: true });
