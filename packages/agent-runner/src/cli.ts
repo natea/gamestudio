@@ -1,7 +1,7 @@
 import { type AgentId, type AgentInfo, agentInfo, notReady } from "./agents.ts";
-import type { ModelChoice } from "./models.ts";
+import { isModelName, type ModelChoice } from "./models.ts";
 import { cleanEnv, type Finished, runProgram } from "./process.ts";
-import type { AgentEvent, AgentResult, AgentRun, AgentRunner, AgentStatus } from "./runner.ts";
+import type { AgentEvent, AgentModel, AgentResult, AgentRun, AgentRunner, AgentStatus } from "./runner.ts";
 
 /** What a tool call does, whatever the agent calls the tool. */
 export type Tool =
@@ -189,6 +189,17 @@ export abstract class CliRunner implements AgentRunner {
     }
     const signed = await this.signedIn().catch(() => false);
     return { id, ready: signed, name, version, reason: signed ? "" : notReady(id, "sign-in") };
+  }
+
+  /** What the agent itself lists. Agents without a way to ask keep this. */
+  protected async listModels(): Promise<AgentModel[]> {
+    return [];
+  }
+
+  /** None of these lists is a promise of the agent's makers, so anything unexpected only means there is no list. */
+  async models(): Promise<AgentModel[]> {
+    const found = await this.listModels().catch(() => []);
+    return found.filter((one) => typeof one.name === "string" && isModelName(one.name) && typeof one.label === "string");
   }
 
   async run(options: AgentRun): Promise<AgentResult> {

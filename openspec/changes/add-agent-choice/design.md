@@ -70,6 +70,8 @@ Each adapter is tested against a small fake program that replays a recorded even
 
 Every agent takes `--model`, so a name is passed on as typed. Only OpenCode gets a server setting, because it accepts any OpenAI-style provider through the config file the studio already writes. The provider is always called `studio/chosen`, so model names with slashes or colons need no escaping, and the key travels in an environment variable instead of the file.
 
+Claude Code, Codex and OpenCode can list the account's models without a request: Claude Code in its answer to the `initialize` message its SDK opens with, Codex in `codex debug models`, OpenCode in `opencode models`. The first two are not documented for other programs, so a list that can't be read counts as no list, and the field for a name is always there. Settings asks each time it opens, because an agent's update can add models.
+
 OpenCode 2 hands runs to a background service that doesn't read the caller's `OPENCODE_CONFIG`. The studio's permission rules were therefore not applied either. Every run now uses `--standalone`.
 
 On this machine the user's own skills, plugins and instructions made the system prompt 112,000 characters, which overflowed a 32,768-token context. Runs on the user's own server leave them out, which brought it to 52,000.

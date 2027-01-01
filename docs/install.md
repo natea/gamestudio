@@ -44,7 +44,13 @@ Switching to another agent starts a new conversation for each game the next time
 
 ### Choose its model
 
-Each agent uses its own default model until you name another under it in **Settings**, **Coding agent**. The studio passes the name on as you typed it.
+Each agent uses its own default model until you choose another under it in **Settings**, **Coding agent**.
+
+- **Claude Code and Codex** show a menu of the models your account has. Getting the list sends no request to a model. Choose **Other** to type a name that isn't in it.
+- **OpenCode** lists every model of every provider you signed in to, often hundreds. Type part of a name to search them.
+- **Gemini CLI and Grok Build** have a field for the model's name.
+
+If an agent can't give its list, you get the field too. The studio passes a name on as you typed it.
 
 OpenCode can also use a model on your own server, so building games costs nothing per request. Any server with an OpenAI-style API works, such as vLLM, SGLang, LM Studio or Ollama:
 

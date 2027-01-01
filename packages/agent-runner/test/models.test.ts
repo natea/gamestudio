@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENTS, type AgentId, isModelName, type ModelChoice, makeRunner, servedModels } from "../src/index.ts";
@@ -118,4 +118,25 @@ test("a model name can't be a flag or hold spaces", () => {
   for (const good of ["opus", "qwen4:35b-a3b-q4_K_M", "Qwen/Qwen4-35B-A3B-FP8", "claude-opus-5-5[effort=high]"])
     expect(isModelName(good)).toBe(true);
   for (const bad of ["", "--auto", "a b", "a\nb"]) expect(isModelName(bad)).toBe(false);
+});
+
+test("agents list their models without a request, and one that can't has none", async () => {
+  expect(await runner("claude").models()).toEqual([
+    { name: "opus", label: "Opus 5.6", about: "For complex work", isDefault: true },
+    { name: "sonnet", label: "Sonnet 5.6", about: "Most efficient", isDefault: false },
+  ]);
+  // Codex marks some as not for choosing.
+  expect(await runner("codex").models()).toEqual([{ name: "gpt-6.3-astra", label: "GPT-6.3-Astra", about: "Most capable." }]);
+  expect((await runner("opencode").models()).map((one) => one.name)).toEqual(["anthropic/claude-opus-5-6", "openai/gpt-6.3-astra"]);
+  expect(await runner("gemini").models()).toEqual([]);
+  expect(await runner("grok").models()).toEqual([]);
+  // No prompt reached any of them.
+  expect(existsSync(join(here, "calls.json"))).toBe(false);
+});
+
+test("an agent that changed how it lists its models has none, and no error", async () => {
+  writeFileSync(join(here, "changed"), "");
+  expect(await runner("claude").models()).toEqual([]);
+  const other = makeRunner("codex", { command: [process.execPath, "-e", "console.log('{}')"], tools: here });
+  expect(await other.models()).toEqual([]);
 });

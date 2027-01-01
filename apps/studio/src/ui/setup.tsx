@@ -1,4 +1,5 @@
-import { useState } from "preact/hooks";
+import type { AgentModel } from "@studio/agent-runner";
+import { useEffect, useState } from "preact/hooks";
 import { post, type StudioState } from "./api.ts";
 import { Dialog, Problem, useAction, when } from "./bits.tsx";
 
@@ -403,6 +404,104 @@ export function ElevenLabsStatus({ state }: { state: StudioState }) {
   );
 }
 
+/** The lists already loaded, so that Settings opens with them. They are still asked for again. */
+const lists = new Map<string, AgentModel[]>();
+/** More models than this are searched by typing. */
+const MOST_IN_MENU = 40;
+/** The menu's entry for typing a name. No model is called this, because names have no spaces. */
+const OTHER = "type a name";
+
+/** The agent's models as a menu, or a text field when it can't list them or lists very many. */
+function ModelName({ agent, name, setName }: { agent: StudioState["agents"][number]; name: string; setName: (name: string) => void }) {
+  const [models, setModels] = useState(lists.get(agent.id));
+  const [typing, setTyping] = useState(false);
+  const ready = agent.status?.ready === true;
+  useEffect(() => {
+    if (!ready) return;
+    let gone = false;
+    post<AgentModel[]>("agent/models", { agent: agent.id })
+      .catch(() => [])
+      .then((found) => {
+        lists.set(agent.id, found);
+        if (!gone) setModels(found);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [agent.id, ready]);
+
+  const own = `${agent.name}'s own default`;
+  if (ready && !models)
+    return (
+      <label>
+        Model
+        <select disabled>
+          <option>Getting the list of models…</option>
+        </select>
+      </label>
+    );
+  const menu = ready && models && models.length > 0 && models.length <= MOST_IN_MENU ? models : null;
+  const chosen = menu?.find((one) => one.name === name);
+  const other = typing || (name !== "" && !chosen);
+  const usual = menu?.find((one) => one.isDefault);
+  const field = (
+    <input
+      id="agent-model"
+      value={name}
+      onInput={(event) => setName(event.currentTarget.value)}
+      placeholder={own}
+      spellcheck={false}
+      list={menu ? undefined : "agent-models"}
+      aria-label={menu ? "Model name" : undefined}
+      data-test="model-name"
+    />
+  );
+  if (!menu)
+    return (
+      <>
+        <label for="agent-model">
+          Model
+          {field}
+        </label>
+        <datalist id="agent-models">
+          {(ready ? (models ?? []) : []).map((one) => (
+            <option key={one.name} value={one.name} />
+          ))}
+        </datalist>
+        <p class="note">
+          {agent.model.hint}
+          {ready && models && models.length > 0 && ` Type to search ${models.length} models.`}
+        </p>
+      </>
+    );
+  return (
+    <>
+      <label>
+        Model
+        <select
+          value={other ? OTHER : name}
+          onChange={(event) => {
+            const picked = event.currentTarget.value;
+            setTyping(picked === OTHER);
+            setName(picked === OTHER ? "" : picked);
+          }}
+          data-test="model-menu"
+        >
+          <option value="">{usual ? `${own} (now ${usual.label})` : own}</option>
+          {menu.map((one) => (
+            <option key={one.name} value={one.name}>
+              {one.about ? `${one.label}: ${one.about}` : one.label}
+            </option>
+          ))}
+          <option value={OTHER}>Other: type a name</option>
+        </select>
+      </label>
+      {other && field}
+      {other && <p class="note">{agent.model.hint}</p>}
+    </>
+  );
+}
+
 /** Which model the chosen agent uses: its own default, one it names, or one on the user's own server. */
 function ModelForm({ agent, refresh }: { agent: StudioState["agents"][number]; refresh: () => void }) {
   const { model } = agent;
@@ -425,17 +524,20 @@ function ModelForm({ agent, refresh }: { agent: StudioState["agents"][number]; r
   };
   return (
     <form class="stack" onSubmit={save} data-test="model">
-      <label>
-        Model
-        <input
-          value={name}
-          onInput={(event) => setName(event.currentTarget.value)}
-          placeholder={own ? "The one the server has" : `${agent.name}'s own default`}
-          spellcheck={false}
-          data-test="model-name"
-        />
-      </label>
-      {!own && <p class="note">{model.hint}</p>}
+      {own ? (
+        <label>
+          Model
+          <input
+            value={name}
+            onInput={(event) => setName(event.currentTarget.value)}
+            placeholder="The one the server has"
+            spellcheck={false}
+            data-test="model-name"
+          />
+        </label>
+      ) : (
+        <ModelName agent={agent} name={name} setName={setName} />
+      )}
       {model.ownServer && (
         <label class="check">
           <input type="checkbox" checked={own} onChange={(event) => setOwn(event.currentTarget.checked)} data-test="model-own" />
@@ -506,6 +608,7 @@ type AgentChoiceProps = { state: StudioState; refresh: () => void };
 /** Every supported coding agent, whether it is ready, and how to fix it when it isn't. */
 export function AgentChoice({ state, refresh }: AgentChoiceProps) {
   const { busy, error, run } = useAction();
+  const [checks, setChecks] = useState(0);
   const choose = (agent: string) =>
     void run(async () => {
       await post("agent", { agent });
@@ -541,7 +644,13 @@ export function AgentChoice({ state, refresh }: AgentChoiceProps) {
                         : "Not installed"}
                 </span>
               </label>
-              {agent.chosen && <ModelForm key={`${agent.model.name} ${agent.model.server?.address}`} agent={agent} refresh={refresh} />}
+              {agent.chosen && (
+                <ModelForm
+                  key={`${agent.id} ${agent.model.name} ${agent.model.server?.address} ${checks}`}
+                  agent={agent}
+                  refresh={refresh}
+                />
+              )}
               {status?.ready && status.note && <p class="note good">{status.note}</p>}
               {status && !status.ready && <p class="note">{status.reason.split(" Game Studio can also use")[0]}</p>}
               {status?.ready && agent.old && (
@@ -563,6 +672,8 @@ export function AgentChoice({ state, refresh }: AgentChoiceProps) {
           onClick={() =>
             run(async () => {
               await post("agent");
+              lists.clear();
+              setChecks((count) => count + 1);
               refresh();
             })
           }

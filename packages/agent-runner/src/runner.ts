@@ -11,6 +11,17 @@ export interface AgentStatus {
   note?: string;
 }
 
+/** One model an agent offers the signed-in account. */
+export interface AgentModel {
+  /** What the agent takes as its model. */
+  name: string;
+  label: string;
+  /** What the model is good for, in the agent's own words. */
+  about?: string;
+  /** The one the agent uses when none is named. */
+  isDefault?: boolean;
+}
+
 export interface AgentEvent {
   kind: "text" | "action";
   text: string;
@@ -35,5 +46,7 @@ export interface AgentResult {
 /** A coding agent installed on this computer. The user's own account pays for it. */
 export interface AgentRunner {
   detect(): Promise<AgentStatus>;
+  /** The models to choose from. Empty when the agent can't say. Sends no request to a model. */
+  models?(): Promise<AgentModel[]>;
   run(options: AgentRun): Promise<AgentResult>;
 }
