@@ -3,6 +3,7 @@ export * from "./checkpoints.ts";
 export * from "./files.ts";
 export * from "./inspect.ts";
 export * from "./manifest.ts";
+export * from "./minecraft.ts";
 export * from "./page.ts";
 export * from "./policy.ts";
 export * from "./project.ts";

@@ -18,6 +18,7 @@
         "@studio/agent-runner": "workspace:*",
         "@studio/core": "workspace:*",
         "@studio/itch-page": "workspace:*",
+        "@studio/minecraft": "workspace:*",
         "@studio/playtest": "workspace:*",
         "@studio/render-higgsfield": "workspace:*",
         "@studio/render-wangp": "workspace:*",
@@ -42,6 +43,13 @@
       "dependencies": {
         "@studio/core": "workspace:*",
         "@studio/playtest": "workspace:*",
+      },
+    },
+    "packages/minecraft": {
+      "name": "@studio/minecraft",
+      "dependencies": {
+        "@studio/agent-runner": "workspace:*",
+        "@studio/core": "workspace:*",
       },
     },
     "packages/playtest": {
@@ -92,6 +100,8 @@
     "@studio/core": ["@studio/core@workspace:packages/core"],
 
     "@studio/itch-page": ["@studio/itch-page@workspace:packages/itch-page"],
+
+    "@studio/minecraft": ["@studio/minecraft@workspace:packages/minecraft"],
 
     "@studio/playtest": ["@studio/playtest@workspace:packages/playtest"],
 

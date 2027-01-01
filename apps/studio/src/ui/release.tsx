@@ -8,7 +8,10 @@ export function History({ state, refresh }: { state: ProjectState; refresh: () =
   return (
     <div class="page">
       <h2>Earlier versions</h2>
-      <p>Going back also restores the assets. Nothing in this list is ever lost.</p>
+      <p>
+        {state.mod ? "Going back tests that version in the game again, which takes a few minutes." : "Going back also restores the assets."}{" "}
+        Nothing in this list is ever lost.
+      </p>
       <Problem text={error} />
       <ol class="history">
         {state.checkpoints.map((checkpoint, at) => (
@@ -49,7 +52,7 @@ const Old = () => (
   </p>
 );
 
-function Rename({ state, refresh }: { state: ProjectState; refresh: () => void }) {
+export function Rename({ state, refresh }: { state: ProjectState; refresh: () => void }) {
   const { busy, error, run } = useAction();
   const [name, setName] = useState(state.info.name);
   return (
@@ -65,7 +68,7 @@ function Rename({ state, refresh }: { state: ProjectState; refresh: () => void }
       }}
     >
       <label>
-        Name of the game
+        Name of the {state.mod ? "mod" : "game"}
         <input value={name} maxLength={60} required onInput={(event) => setName(event.currentTarget.value)} />
       </label>
       {name.trim() !== state.info.name && (
@@ -73,7 +76,11 @@ function Rename({ state, refresh }: { state: ProjectState; refresh: () => void }
           <button type="submit" disabled={busy || state.work !== null || !name.trim()}>
             {busy ? "Renaming…" : "Rename"}
           </button>
-          <span>Used in the credits, the AI disclosure and the game page. Ask in the chat to change a title drawn inside the game.</span>
+          <span>
+            {state.mod
+              ? "Players see this name in their list of mods. Don't start it with Minecraft."
+              : "Used in the credits, the AI disclosure and the game page. Ask in the chat to change a title drawn inside the game."}
+          </span>
         </div>
       )}
       <Problem text={error} />

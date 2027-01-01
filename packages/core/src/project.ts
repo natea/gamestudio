@@ -1,10 +1,11 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { initCheckpoints } from "./checkpoints.ts";
 import { readJson, writeJson } from "./files.ts";
 import { loadManifest, publish } from "./manifest.ts";
+import { MINECRAFT, modId, modName, modPackage, refuseMod, wantsMod } from "./minecraft.ts";
 import { parseIntent } from "./policy.ts";
-import { type Engine, type Intent, type ProjectInfo, StudioError } from "./types.ts";
+import { type Engine, type Intent, type Kind, type ProjectInfo, StudioError } from "./types.ts";
 
 export const ENGINES: Record<Engine, { name: string; dimension: "2D" | "3D" }> = {
   phaser: { name: "Phaser", dimension: "2D" },
@@ -35,8 +36,14 @@ export function chooseEngine(description: string): Engine {
 const infoPath = (root: string) => join(root, "studio.json");
 
 export function parseProject(value: unknown): ProjectInfo {
-  const info = value as ProjectInfo;
-  if (info?.version !== 1 || typeof info.id !== "string" || typeof info.name !== "string" || !Object.hasOwn(ENGINES, info.engine))
+  const saved = value as Partial<ProjectInfo>;
+  // Projects from before there were kinds are web games.
+  const info = { ...saved, kind: saved?.kind ?? "web" } as ProjectInfo;
+  const known =
+    info.kind === "web"
+      ? Object.hasOwn(ENGINES, info.engine)
+      : info.kind === "minecraft" && typeof info.minecraft?.id === "string" && typeof info.minecraft.version === "string";
+  if (info.version !== 1 || typeof info.id !== "string" || typeof info.name !== "string" || !known)
     throw new StudioError("studio.json is not a project this version of Game Studio can open.");
   return { ...info, intent: parseIntent(info.intent), confirmations: Array.isArray(info.confirmations) ? info.confirmations : [] };
 }
@@ -54,8 +61,16 @@ export const saveProject = (root: string, info: ProjectInfo) => writeJson(infoPa
  */
 export function renameProject(root: string, wanted: string) {
   const name = wanted.replace(/\s+/g, " ").trim();
-  if (!name || name.length > 60) throw new StudioError("Give the game a name of at most 60 characters.");
   const info = openProject(root);
+  if (!name || name.length > 60)
+    throw new StudioError(`Give the ${info.kind === "minecraft" ? "mod" : "game"} a name of at most 60 characters.`);
+  if (info.kind === "minecraft") {
+    if (/^(the )?minecraft\b/i.test(name))
+      throw new StudioError("Minecraft's rules don't allow a mod's name to start with Minecraft. Put your own name first.");
+    const path = join(root, "src/main/resources/fabric.mod.json");
+    const mod = existsSync(path) ? (readJson(path) as { name?: string }) : {};
+    if (mod.name === info.name) writeJson(path, { ...mod, name });
+  }
   const escaped = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
   const plain = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   for (const [file, olds, next] of [
@@ -105,14 +120,30 @@ const nameFrom = (description: string) => {
 export interface NewProject {
   description: string;
   name?: string;
+  /** Decided from the description when missing, unless an engine is named. */
+  kind?: Kind;
   engine?: Engine;
   intent?: Intent;
 }
 
-/** Where the studio's own files are: templates and vendored skills. */
+/** Where the studio's own files are: templates and skills. */
 export interface Resources {
   templates: string;
+  /** The vendored skills for web games. */
   skills: string;
+  /** The vendored skills for Minecraft mods. */
+  minecraftSkills?: string;
+  /** Skills written by Game Studio itself. */
+  studioSkills?: string;
+  /** The readable code of Minecraft and Fabric API, once the Minecraft tools are set up. */
+  minecraftCode?: string;
+}
+
+/** What a new project will be, before anything is made. Refuses what the studio can't build and test. */
+export function chooseKind(request: NewProject): Kind {
+  const kind = request.kind ?? (!request.engine && wantsMod(request.description) ? "minecraft" : "web");
+  if (kind === "minecraft") refuseMod(request.description);
+  return kind;
 }
 
 export async function createProject(
@@ -122,45 +153,78 @@ export async function createProject(
 ): Promise<{ root: string; info: ProjectInfo }> {
   const description = request.description.trim();
   if (!description) throw new StudioError("Describe the game first.");
-  const engine = request.engine ?? chooseEngine(description);
-  const name = request.name?.trim() || nameFrom(description);
+  const kind = chooseKind(request);
+  const engine = request.engine ?? (kind === "web" ? chooseEngine(description) : undefined);
+  const name = request.name?.trim() || nameFrom(kind === "minecraft" ? modName(description) : description);
   mkdirSync(parent, { recursive: true });
   let id = slug(name);
   for (let n = 2; existsSync(join(parent, id)); n++) id = `${slug(name)}-${n}`;
-  const { dimension } = ENGINES[engine];
-  const info: ProjectInfo = {
-    version: 1,
-    id,
-    name,
-    description,
-    engine,
-    dimension,
-    intent: request.intent ?? "commercial",
-    created: new Date().toISOString(),
-    confirmations: [],
-  };
+  const shared = { version: 1 as const, id, name, description, created: new Date().toISOString(), confirmations: [] };
   // Build it beside its final place, so a crash never leaves half a project in the list.
   const root = join(parent, `.new-${id}`);
   rmSync(root, { recursive: true, force: true });
-  cpSync(join(resources.templates, "common"), root, { recursive: true });
-  cpSync(join(resources.templates, engine), root, { recursive: true });
-  renameSync(join(root, "gitignore"), join(root, ".gitignore"));
-  const escaped = name.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
-  for (const file of ["package.json", "index.html", "README.md", "CLAUDE.md"]) {
-    const path = join(root, file);
-    const text = readFileSync(path, "utf8")
-      .replaceAll("{{ID}}", id)
-      .replaceAll("{{NAME}}", () => (file === "index.html" ? escaped : name))
-      .replaceAll("{{DIMENSION}}", dimension)
-      .replaceAll("{{ENGINE}}", ENGINES[engine].name);
-    writeFileSync(path, text);
-  }
+  const info = engine && kind === "web" ? makeGame(root, resources, { ...request, engine }, shared) : makeMod(root, resources, shared);
   saveProject(root, info);
-  publish(root, loadManifest(root));
+  if (info.kind === "web") publish(root, loadManifest(root));
   await initCheckpoints(root);
   renameSync(root, join(parent, id));
   installGuidance(join(parent, id), resources);
   return { root: join(parent, id), info };
+}
+
+type Shared = Pick<ProjectInfo, "version" | "id" | "name" | "description" | "created" | "confirmations">;
+
+function makeGame(root: string, resources: Resources, { engine, intent }: NewProject & { engine: Engine }, shared: Shared): ProjectInfo {
+  const { dimension } = ENGINES[engine];
+  cpSync(join(resources.templates, "common"), root, { recursive: true });
+  cpSync(join(resources.templates, engine), root, { recursive: true });
+  renameSync(join(root, "gitignore"), join(root, ".gitignore"));
+  const escaped = shared.name.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+  for (const file of ["package.json", "index.html", "README.md", "CLAUDE.md"]) {
+    const path = join(root, file);
+    const text = readFileSync(path, "utf8")
+      .replaceAll("{{ID}}", shared.id)
+      .replaceAll("{{NAME}}", () => (file === "index.html" ? escaped : shared.name))
+      .replaceAll("{{DIMENSION}}", dimension)
+      .replaceAll("{{ENGINE}}", ENGINES[engine].name);
+    writeFileSync(path, text);
+  }
+  return { ...shared, kind: "web", engine, dimension, intent: intent ?? "commercial" };
+}
+
+/** A blank mod that builds and passes its own tests. */
+function makeMod(root: string, resources: Resources, shared: Shared): ProjectInfo {
+  const mod = modId(shared.id);
+  const values: Record<string, string> = {
+    ID: shared.id,
+    MOD: mod,
+    PACKAGE: modPackage(mod),
+    NAME: shared.name,
+    MINECRAFT: MINECRAFT.version,
+    LOADER: MINECRAFT.loader,
+    LOOM: MINECRAFT.loom,
+    FABRIC_API: MINECRAFT.fabricApi,
+  };
+  cpSync(join(resources.templates, "fabric"), root, { recursive: true });
+  // The packaged studio unpacks its files without this permission.
+  chmodSync(join(root, "gradlew"), 0o755);
+  renameSync(join(root, "gitignore"), join(root, ".gitignore"));
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name.endsWith(".jar")) continue;
+    const path = join(entry.parentPath, entry.name);
+    const text = readFileSync(path, "utf8");
+    if (!text.includes("{{")) continue;
+    // A name can hold quotes, which JSON needs escaped.
+    const value = (key: string) => (entry.name.endsWith(".json") ? JSON.stringify(values[key]).slice(1, -1) : values[key]!);
+    writeFileSync(
+      path,
+      text.replace(/\{\{([A-Z_]+)\}\}/g, (whole, key) => (Object.hasOwn(values, key) ? value(key) : whole)),
+    );
+  }
+  for (const part of ["main", "client", "gametest"])
+    renameSync(join(root, "src", part, "java", "modpackage"), join(root, "src", part, "java", values.PACKAGE!));
+  // Minecraft's license doesn't allow selling a mod.
+  return { ...shared, kind: "minecraft", intent: "non-commercial", minecraft: { id: mod, version: MINECRAFT.version } };
 }
 
 /** Files only the studio writes, as path patterns. */
@@ -195,11 +259,22 @@ export const AGENT_FILES = ["AGENTS.md", "GEMINI.md"];
  * generated, git-ignored and refreshed before each request, so it never ships with a game and an agent can't keep a change to it.
  */
 export function installGuidance(root: string, resources: Resources) {
+  const info = existsSync(infoPath(root)) ? openProject(root) : null;
+  const skills = skillsFor(resources, info);
   for (const folder of [".claude", ".agents"]) {
     const target = join(root, folder, "skills");
     rmSync(target, { recursive: true, force: true });
-    cpSync(join(resources.skills, "skills"), target, { recursive: true });
-    for (const file of ["LICENSE", "NOTICE"]) cpSync(join(resources.skills, file), join(target, file));
+    mkdirSync(target, { recursive: true });
+    for (const [name, path] of skills.folders) cpSync(path, join(target, name), { recursive: true });
+    for (const file of ["LICENSE", "NOTICE"])
+      if (existsSync(join(skills.licensed, file))) cpSync(join(skills.licensed, file), join(target, file));
+    // Our own skill says where the game's code is on this computer.
+    const own = info?.kind === "minecraft" && join(target, correctionsFor(info.minecraft.version), "SKILL.md");
+    if (own)
+      writeFileSync(
+        own,
+        readFileSync(own, "utf8").replaceAll("{{CODE}}", () => resources.minecraftCode ?? "(not set up yet)"),
+      );
     writeFileSync(join(root, folder, ".gitignore"), "*\n");
   }
   // Grok Build's agent reads its limits from here. Print mode refuses every command not allowed.
@@ -216,7 +291,7 @@ export function installGuidance(root: string, resources: Resources) {
   }
   const source = join(root, "CLAUDE.md");
   if (!existsSync(source)) return;
-  const text = `${routerLine(readFileSync(source, "utf8")).trimEnd()}\n\n${skillList(resources)}`;
+  const text = `${routerLine(readFileSync(source, "utf8")).trimEnd()}\n\n${skillList(join(root, ".agents", "skills"), info?.kind ?? "web")}`;
   for (const file of AGENT_FILES) writeFileSync(join(root, file), text);
 }
 
@@ -227,9 +302,31 @@ const routerLine = (text: string) =>
     "- Start with the `router` skill (`.agents/skills/router/SKILL.md`) and follow the skill it points to.",
   );
 
-/** Every pinned skill with its folder, so an agent without skills support can read the one it needs. */
-function skillList(resources: Resources): string {
-  const folder = join(resources.skills, "skills");
+/** The skill that corrects the vendored ones for one Minecraft version: `minecraft-fabric-26-4` for 26.4 and 26.4.1. */
+export const correctionsFor = (version: string) => `minecraft-fabric-${version.split(".").slice(0, 2).join("-")}`;
+
+/** Each kind of project gets its own guides and none of the others. Two skills with one name would hide each other, so that stops. */
+function skillsFor(resources: Resources, info: ProjectInfo | null) {
+  const inside = (folder: string) =>
+    readdirSync(folder, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => [entry.name, join(folder, entry.name)] as const);
+  if (info?.kind !== "minecraft") return { licensed: resources.skills, folders: inside(join(resources.skills, "skills")) };
+  const { minecraftSkills, studioSkills } = resources;
+  if (!minecraftSkills || !studioSkills) throw new StudioError("This copy of Game Studio has no Minecraft guides. Install it again.");
+  const corrections = correctionsFor(info.minecraft.version);
+  const folders = inside(join(minecraftSkills, "skills"));
+  if (folders.some(([name]) => name === corrections))
+    throw new StudioError(
+      `Two guides are called ${corrections}, so neither was installed. This is a mistake in Game Studio: please report it.`,
+    );
+  if (!existsSync(join(studioSkills, corrections)))
+    throw new StudioError(`This version of Game Studio has no guide for Minecraft ${info.minecraft.version}.`);
+  return { licensed: minecraftSkills, folders: [[corrections, join(studioSkills, corrections)] as const, ...folders] };
+}
+
+/** Every installed skill with its folder, so an agent without skills support can read the one it needs. */
+function skillList(folder: string, kind: Kind): string {
   const lines = readdirSync(folder, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(folder, entry.name, "SKILL.md")))
     .map((entry) => {
@@ -241,7 +338,7 @@ function skillList(resources: Resources): string {
         .replace(/^["']|["']$/g, "");
       return `- \`${entry.name}\`: ${summary}`;
     });
-  return `## Skills\n\nGuides for game development are in \`.agents/skills/\` (the same as \`.claude/skills/\`). Read a skill's \`SKILL.md\` when its subject comes up. If your tool loads skills itself, use it the same way.\n\n${lines.join("\n")}\n`;
+  return `## Skills\n\nGuides for ${kind === "minecraft" ? "Minecraft modding" : "game development"} are in \`.agents/skills/\` (the same as \`.claude/skills/\`). Read a skill's \`SKILL.md\` when its subject comes up. If your tool loads skills itself, use it the same way.\n\n${lines.join("\n")}\n`;
 }
 
 /** Sections of the game instructions that Game Studio owns. Games made before a section existed get it when they open. */
@@ -249,7 +346,8 @@ const STUDIO_SECTIONS = ["## Attached files", "## Asking for a new version of an
 
 export function refreshInstructions(root: string, resources: Resources) {
   const path = join(root, "CLAUDE.md");
-  if (!existsSync(path)) return;
+  // These sections are about web games.
+  if (!existsSync(path) || (existsSync(infoPath(root)) && openProject(root).kind !== "web")) return;
   const template = readFileSync(join(resources.templates, "common", "CLAUDE.md"), "utf8");
   let text = readFileSync(path, "utf8");
   for (const heading of STUDIO_SECTIONS) {

@@ -10,7 +10,12 @@ import { Studio, type StudioOptions } from "../src/studio.ts";
 import { buildUi } from "../src/ui.ts";
 
 export const top = join(import.meta.dir, "../../..");
-export const resources = { templates: join(top, "templates"), skills: join(top, "vendor/gamedev-skills") };
+export const resources = {
+  templates: join(top, "templates"),
+  skills: join(top, "vendor/gamedev-skills"),
+  minecraftSkills: join(top, "vendor/minecraft-skills"),
+  studioSkills: join(top, "skills"),
+};
 
 export const PLAN = [
   { id: "hero", type: "sprite", purpose: "The player", description: "A brave fox, side view" },

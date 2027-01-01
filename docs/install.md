@@ -1,6 +1,6 @@
 # Install Game Studio
 
-Game Studio runs on your computer and opens in your browser. It builds web games from a description. With WanGP connected, it also makes their art, 3D models and sound.
+Game Studio runs on your computer and opens in your browser. It builds web games from a description. With WanGP connected, it also makes their art, 3D models and sound. On Linux it can make Minecraft mods too.
 
 ## What you need
 
@@ -73,7 +73,7 @@ Higgsfield makes pictures, sprites and textures on its own computers, so you nee
 
 **With your plan.** This reaches the better models and spends your plan's credits.
 
-1. Install the Higgsfield program from [higgsfield.ai](https://higgsfield.ai) and run `higgsfield auth login` in a terminal once. The studio never sees that sign-in.
+1. Install the Higgsfield program from [higgsfield.ai/cli](https://higgsfield.ai/cli) and run `higgsfield auth login` in a terminal once. You don't need the skills that page also offers. The studio never sees that sign-in.
 2. In Settings, under "With your plan", press Connect. The studio shows the price of one picture and the credits you have left.
 3. Choose the picture model:
 
@@ -91,6 +91,24 @@ With more than one maker connected, "Pictures are made by" at the top of the sec
 ## Make a game
 
 See [make-a-game.md](make-a-game.md) for the steps from an idea to a release.
+
+## Make Minecraft mods
+
+Mods are built and tested by a studio on Linux, on an arm64 or x64 processor. On a Mac or Windows the choice is there but says so: run the studio on a Linux computer and [open it from yours](#use-it-from-another-computer). You can play the mods on any computer with Minecraft: Java Edition.
+
+On the studio's computer, install what the tests need. On Ubuntu:
+
+```sh
+sudo apt install git tar unzip xvfb
+```
+
+It also needs systemd, which limits how much memory a mod's test may use.
+
+The first time you make a mod, the studio lists what it will download: Java, Gradle, Minecraft and Fabric, about 1 GB. It starts only when you agree, and needs 4 GB of free space. The tools go in `.gamestudio/minecraft`. If a download breaks off, choose **Try again**.
+
+To free that space again, run `chmod -R u+w ~/.gamestudio/minecraft && rm -r ~/.gamestudio/minecraft`. Your mods stay, and the studio asks before it downloads the tools again.
+
+See [Make a Minecraft mod](make-a-game.md#make-a-minecraft-mod) for the steps.
 
 ## Publish to itch.io
 

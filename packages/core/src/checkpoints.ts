@@ -118,6 +118,9 @@ const WATCHED = [
   ".claude",
   ".agents",
   ".cursor",
+  // In a mod, these start every build and hold the hash of what they download.
+  "gradlew",
+  "gradle/wrapper",
 ];
 
 export interface Guard {

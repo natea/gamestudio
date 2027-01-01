@@ -1,0 +1,13 @@
+{
+  "name": "@studio/minecraft",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./guide": "./src/guide.ts"
+  },
+  "dependencies": {
+    "@studio/agent-runner": "workspace:*",
+    "@studio/core": "workspace:*"
+  }
+}

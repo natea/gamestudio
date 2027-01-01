@@ -4,8 +4,11 @@ import { get, openLink, type ProjectState, post, type StudioState } from "./api.
 import { Assets } from "./assets.tsx";
 import { AttachButton, Chips, MessageFiles, pasted, useAttachments, useDrop } from "./attach.tsx";
 import { Elapsed, Problem, useAction } from "./bits.tsx";
+import { Guide } from "./guide.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
+import { ModPlay } from "./mod.tsx";
+import { ModRelease } from "./mod-release.tsx";
 import { History, Release } from "./release.tsx";
 import { HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
 
@@ -38,6 +41,8 @@ function usePolled<T>(path: string | null, every: number) {
 }
 
 const TABS = ["Play", "Assets", "History", "Release"] as const;
+/** Mods use the look and sounds of Minecraft, so there are no assets to make. */
+const MOD_TABS = ["Play", "History", "Release"] as const;
 
 /** Set with `--label`, so a studio for development can't be mistaken for the one with the real games. */
 const LABEL = document.body.dataset.label ?? "";
@@ -145,6 +150,8 @@ function Locked({ error }: { error: string }) {
 function Project({ id, studio, leave, connect }: { id: string; studio: StudioState; leave: () => void; connect: () => void }) {
   const { state, error, refresh } = usePolled<ProjectState>(`projects/${id}`, 1000);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Play");
+  const [text, setText] = useState("");
+  const [guide, setGuide] = useState(false);
   if (!state)
     return error ? (
       <main class="home">
@@ -162,10 +169,10 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
   const count = waiting || making;
   return (
     <div class="project">
-      <Chat state={state} refresh={refresh} />
+      <Chat state={state} refresh={refresh} text={text} setText={setText} />
       <main>
         <div class="tabs" role="tablist" aria-label={state.info.name}>
-          {TABS.map((name) => (
+          {(state.mod ? MOD_TABS : TABS).map((name) => (
             <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
               {name}
               {name === "Assets" && count > 0 && (
@@ -175,12 +182,24 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
               )}
             </button>
           ))}
+          {state.mod && (
+            <>
+              <span class="space" />
+              <button type="button" class="quiet" onClick={() => setGuide(true)} data-test="open-guide">
+                Guide
+              </button>
+            </>
+          )}
         </div>
         <Problem text={error} />
-        {/* The game stays loaded while another tab is open. */}
-        <div class="stage" hidden={tab !== "Play"}>
-          <Preview state={state} shown={tab === "Play"} />
-        </div>
+        {state.mod ? (
+          tab === "Play" && <ModPlay state={state} guide={() => setGuide(true)} />
+        ) : (
+          // The game stays loaded while another tab is open.
+          <div class="stage" hidden={tab !== "Play"}>
+            <Preview state={state} shown={tab === "Play"} />
+          </div>
+        )}
         {tab !== "Play" && (
           <div class="scroll" role="tabpanel">
             {tab === "Assets" && (
@@ -200,10 +219,23 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
               </>
             )}
             {tab === "History" && <History state={state} refresh={refresh} />}
-            {tab === "Release" && <Release state={state} studio={studio} refresh={refresh} />}
+            {tab === "Release" &&
+              (state.mod ? (
+                <ModRelease state={state} studio={studio} refresh={refresh} connect={connect} />
+              ) : (
+                <Release state={state} studio={studio} refresh={refresh} />
+              ))}
           </div>
         )}
       </main>
+      {guide && (
+        <Guide
+          inMod
+          close={() => setGuide(false)}
+          // What the user has written already stays.
+          use={(example) => setText((now) => (now.trim() ? `${now.trimEnd()}\n${example}` : example))}
+        />
+      )}
     </div>
   );
 }
@@ -262,10 +294,16 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   );
 }
 
-function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) {
+interface ChatProps {
+  state: ProjectState;
+  refresh: () => void;
+  text: string;
+  setText: (text: string) => void;
+}
+
+function Chat({ state, refresh, text, setText }: ChatProps) {
   const { work, messages } = state;
   const { busy, error, run } = useAction();
-  const [text, setText] = useState("");
   const attachments = useAttachments(state.id);
   const drop = useDrop(attachments);
   const list = useRef<HTMLDivElement>(null);
@@ -291,7 +329,11 @@ function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) 
       )}
       <header>
         <h1>{state.info.name}</h1>
-        <p>{state.info.dimension === "3D" ? "3D, with three.js" : "2D, with Phaser"}</p>
+        {state.info.kind === "minecraft" ? (
+          <p>Mod for Minecraft {state.info.minecraft.version}, with Fabric</p>
+        ) : (
+          <p>{state.info.dimension === "3D" ? "3D, with three.js" : "2D, with Phaser"}</p>
+        )}
       </header>
       <div class="messages" ref={list} aria-live="polite">
         {messages.map((message) => (

@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { post, type StudioState } from "./api.ts";
 import { Dialog, Problem, useAction, when } from "./bits.tsx";
+import { MinecraftSettings } from "./mod.tsx";
 
 export function HostForm({ state, refresh }: { state: StudioState; refresh: () => void }) {
   const { host } = state;
@@ -219,11 +220,12 @@ export function HiggsfieldPlanForm({ state, refresh }: { state: StudioState; ref
       )}
       <p class="note">
         Install the program from{" "}
-        <a href="https://higgsfield.ai" target="_blank" rel="noreferrer">
-          higgsfield.ai
+        <a href="https://higgsfield.ai/cli" target="_blank" rel="noreferrer">
+          higgsfield.ai/cli
         </a>{" "}
-        and run <code>higgsfield auth login</code> in a terminal once. The studio never sees that sign-in. The descriptions of your assets
-        and the game's style picture are sent to Higgsfield, which may train on them and on the pictures.
+        and run <code>higgsfield auth login</code> in a terminal once. You don't need the skills that page also offers. The studio never
+        sees that sign-in. The descriptions of your assets and the game's style picture are sent to Higgsfield, which may train on them and
+        on the pictures.
       </p>
       <Problem text={error} />
       <div class="row">
@@ -500,6 +502,7 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
         <h4>With an API key</h4>
         <HiggsfieldForm state={state} refresh={refresh} />
       </section>
+      <MinecraftSettings state={state} refresh={refresh} />
       <section class="stack">
         <h3>Effort for each request</h3>
         <label>
@@ -559,7 +562,11 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
           <a href="https://github.com/gamedev-skills/awesome-gamedev-agent-skills" target="_blank" rel="noreferrer">
             awesome-gamedev-agent-skills
           </a>{" "}
-          (Apache 2.0).
+          (Apache 2.0), and the ones for Minecraft mods from{" "}
+          <a href="https://github.com/Jahrome907/minecraft-agent-skills" target="_blank" rel="noreferrer">
+            minecraft-agent-skills
+          </a>{" "}
+          (MIT). Game Studio is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.
         </p>
       </section>
     </Dialog>
