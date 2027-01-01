@@ -112,6 +112,8 @@ With a fixed `--port`, the link stays the same each time the studio starts, so i
 
 Share the link only with people you trust with this computer's studio. They can change and delete any game, change the settings, use your coding agent's account and upload to your itch.io. The studio refuses to share on any address that isn't Tailscale's, because only Tailscale encrypts the traffic.
 
+To keep the studio running all the time on a server, see [run-as-a-service.md](run-as-a-service.md).
+
 ## Remove it
 
 Delete the program and the `.gamestudio` folder. Your games stay in `Games`.

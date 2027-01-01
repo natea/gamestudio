@@ -184,6 +184,13 @@ input[type="checkbox"] {
 .top strong {
   padding: 0 0.5rem;
 }
+.top.labelled {
+  background: var(--warn-ground);
+  border-color: var(--warn);
+}
+.top.labelled [data-test="label"] {
+  color: var(--warn);
+}
 .space {
   flex: 1;
 }

@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { post, type StudioState } from "./api.ts";
-import { Dialog, Problem, useAction } from "./bits.tsx";
+import { Dialog, Problem, useAction, when } from "./bits.tsx";
 
 export function HostForm({ state, refresh }: { state: StudioState; refresh: () => void }) {
   const { host } = state;
@@ -136,8 +136,8 @@ export function HiggsfieldForm({ state, refresh }: { state: StudioState; refresh
         <a href="https://open.higgsfield.ai/api-keys" target="_blank" rel="noreferrer">
           open.higgsfield.ai
         </a>
-        . That balance is separate from a Higgsfield plan's credits. The key is kept in this computer's keychain. The descriptions of your
-        assets are sent to Higgsfield, which may train on them and on the pictures.
+        . That balance is separate from a Higgsfield plan's credits. The key is kept where Settings says secrets are kept, under This
+        studio. The descriptions of your assets are sent to Higgsfield, which may train on them and on the pictures.
       </p>
       <Problem text={error} />
       <div class="row">
@@ -441,6 +441,34 @@ export function AgentChoice({ state, refresh }: AgentChoiceProps) {
   );
 }
 
+const PLACES = {
+  keychain: "Secrets are kept in the system keychain.",
+  file: "Secrets are kept in a file only this computer's user can read. The file is not encrypted.",
+};
+
+/** What is running, and how safe its games and keys are. */
+function ThisStudio({ state }: { state: StudioState }) {
+  const { build, backup } = state;
+  const facts = [
+    build && `Version ${build.version}`,
+    build?.commit && `commit ${build.commit.replace(/^(\w{7})\w*/, "$1")}`,
+    build?.installed && `installed ${when(build.installed)}`,
+  ].filter(Boolean);
+  return (
+    <section class="stack" data-test="this-studio">
+      <h3>This studio</h3>
+      {facts.length > 0 && <p>{facts.join(", ")}</p>}
+      <p>{PLACES[state.secretsIn]}</p>
+      {backup && (
+        <p class={`note ${backup.late ? "warn" : "good"}`} data-test="backup">
+          {backup.at ? `Last backup: ${when(backup.at)}.` : "The games have never been backed up."}
+          {backup.late && backup.at && " That is more than 36 hours ago, so a nightly backup was missed."}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function Settings({ state, refresh, close }: { state: StudioState; refresh: () => void; close: () => void }) {
   const { error, run } = useAction();
   const save = (name: "repairs" | "minutes") => (event: { currentTarget: HTMLInputElement }) => {
@@ -507,6 +535,7 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
           new assets as soon as each change is ready.
         </p>
       </section>
+      <ThisStudio state={state} />
       <section class="stack" id="about">
         <h3>About</h3>
         <p>

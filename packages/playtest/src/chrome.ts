@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 
 const PLACES: Partial<Record<NodeJS.Platform, string[]>> = {
@@ -26,6 +26,12 @@ export function findChrome(): string | null {
     }
   }
   return null;
+}
+
+/** Whether a person could see a browser window opened here. A server has no screen, and Chrome's headless shell has no windows. */
+export function canShowWindow(chrome = findChrome(), env: Record<string, string | undefined> = process.env, platform = process.platform) {
+  if (chrome && /headless/i.test(basename(chrome))) return false;
+  return platform !== "linux" || Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
 }
 
 type Message = {

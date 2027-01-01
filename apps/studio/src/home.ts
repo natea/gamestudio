@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type AgentId, isAgentId } from "@studio/agent-runner";
 import { readJson, writeJson } from "@studio/core";
+import { within } from "@studio/playtest";
 
 export interface SavedModel {
   model: string;
@@ -30,7 +31,7 @@ export interface Settings {
   itch?: Record<string, string>;
 }
 
-/** Where passwords live. The real one is the system keychain. */
+/** Where passwords live: the system keychain, or a file on a computer that has none. */
 export interface SecretStore {
   get(name: string): Promise<string | null>;
   set(name: string, value: string | null): Promise<void>;
@@ -46,6 +47,58 @@ export const keychain: SecretStore = {
   },
 };
 
+/** For a computer with no usable keychain, such as a server nobody logs in to. Only the user the studio runs as can read the file. */
+export class FileSecrets implements SecretStore {
+  constructor(private folder: string) {}
+
+  private get path() {
+    return join(this.folder, "secrets.json");
+  }
+
+  private load(): Record<string, string> {
+    return existsSync(this.path) ? (readJson(this.path) as Record<string, string>) : {};
+  }
+
+  async get(name: string) {
+    const all = this.load();
+    return Object.hasOwn(all, name) ? all[name]! : null;
+  }
+
+  async set(name: string, value: string | null) {
+    const { [name]: _, ...others } = this.load();
+    const next = `${this.path}.${process.pid}`;
+    chmodSync(this.folder, 0o700);
+    writeFileSync(next, JSON.stringify(value === null ? others : { ...others, [name]: value }), { mode: 0o600 });
+    chmodSync(next, 0o600);
+    renameSync(next, this.path);
+  }
+}
+
+export type SecretsPlace = "keychain" | "file";
+
+/**
+ * Tries the keychain by saving something: a locked one still answers when it is only read.
+ * Once there is a file it stays in use, so a keychain that is unlocked one day and not the next can't hide a saved key.
+ */
+export async function chooseSecrets(
+  folder: string,
+  { store = keychain, seconds = 3 }: { store?: SecretStore; seconds?: number } = {},
+): Promise<{ secrets: SecretStore; secretsIn: SecretsPlace }> {
+  const file = { secrets: new FileSecrets(folder), secretsIn: "file" as const };
+  if (process.env.GAMESTUDIO_SECRETS === "file" || existsSync(join(folder, "secrets.json"))) return file;
+  const attempt = async () => {
+    await store.set("probe", "works");
+    if ((await store.get("probe")) !== "works") throw new Error("The keychain did not keep what was saved.");
+    await store.set("probe", null);
+  };
+  try {
+    await within(seconds * 1000, "The keychain did not answer.", attempt());
+    return { secrets: store, secretsIn: "keychain" };
+  } catch {
+    return file;
+  }
+}
+
 /** The studio's own folder, outside every project. */
 export class Home {
   constructor(readonly folder = process.env.GAMESTUDIO_HOME || join(homedir(), ".gamestudio")) {
@@ -57,11 +110,14 @@ export class Home {
   }
 
   load(): Settings {
-    if (!existsSync(this.path)) return { projects: join(homedir(), "Games"), repairs: 3, minutes: 45 };
+    // A development studio names its own games folder, so it can never open the real games.
+    const own = process.env.GAMESTUDIO_GAMES;
+    const usual = { projects: own || join(homedir(), "Games"), repairs: 3, minutes: 45 };
+    if (!existsSync(this.path)) return usual;
     const saved = readJson(this.path) as Partial<Settings>;
     // Settings saved before agents could be chosen belong to Claude Code.
     const agent = isAgentId(saved.agent) ? saved.agent : "claude";
-    return { projects: join(homedir(), "Games"), repairs: 3, minutes: 45, ...saved, agent };
+    return { ...usual, ...saved, ...(own ? { projects: own } : {}), agent };
   }
 
   save(settings: Settings) {
@@ -77,6 +133,13 @@ export class Home {
     writeFileSync(path, key, { mode: 0o600 });
     chmodSync(path, 0o600);
     return key;
+  }
+
+  /** When the games were last backed up. The backup writes this file from the computer it copies to. */
+  lastBackup(): string | null {
+    const path = join(this.folder, "last-backup");
+    const at = existsSync(path) ? Date.parse(readFileSync(path, "utf8").trim()) : Number.NaN;
+    return Number.isNaN(at) ? null : new Date(at).toISOString();
   }
 
   /** The browser profile the user signs in to itch.io with. It holds a live session, so it is never given to a game or an agent. */

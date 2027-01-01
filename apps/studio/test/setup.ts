@@ -62,7 +62,7 @@ export class MemorySecrets implements SecretStore {
 const ui = join(mkdtempSync(join(tmpdir(), "studio-ui-")), "ui");
 let built: Promise<void> | null = null;
 
-export async function studioFixture(options: Partial<StudioOptions> & { folder?: string } = {}) {
+export async function studioFixture(options: Partial<StudioOptions> & { folder?: string; label?: string } = {}) {
   built ??= buildUi(ui);
   await built;
   const folder = options.folder ?? mkdtempSync(join(tmpdir(), "studio-test-"));
@@ -84,10 +84,12 @@ export async function studioFixture(options: Partial<StudioOptions> & { folder?:
     runner: (id) => agents.get(id) ?? missing(id),
     secrets,
     connect: (): RenderProvider => provider,
+    // The stand-in for itch.io needs no screen, wherever the tests run.
+    canShowWindow: true,
     ...options,
   });
   await studio.start();
-  const server = serveStudio(studio, ui);
+  const server = serveStudio(studio, ui, { label: options.label });
   const call = (path: string, body?: object, headers: Record<string, string> = {}) =>
     fetch(`http://127.0.0.1:${server.port}${path}`, {
       method: body ? "POST" : "GET",
