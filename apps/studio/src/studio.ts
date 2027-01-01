@@ -17,6 +17,7 @@ import {
 import * as core from "@studio/core";
 import { ItchPage } from "@studio/itch-page";
 import { canShowWindow, findChrome, playtest, type Share } from "@studio/playtest";
+import { ElevenLabsProvider } from "@studio/render-elevenlabs";
 import { HiggsfieldApiProvider, HiggsfieldProvider, type Runner } from "@studio/render-higgsfield";
 import { checkAddress, WanGPProvider } from "@studio/render-wangp";
 import type { Build } from "./build.ts";
@@ -39,6 +40,8 @@ export interface StudioOptions {
   connect?: (settings: { address: string; networkIsPrivate?: boolean; password?: string }) => core.RenderProvider;
   /** Tests can supply an address for Higgsfield. */
   higgsfieldApi?: string;
+  /** Tests can supply an address for ElevenLabs. */
+  elevenlabsApi?: string;
   /** Tests can supply a stand-in for the Higgsfield CLI. */
   higgsfieldCli?: Runner;
   butler?: string;
@@ -71,6 +74,7 @@ const DRAIN_SECONDS = 300;
 
 const keyName = (address: string) => `model ${address}`;
 const HIGGSFIELD = "higgsfield api key";
+const ELEVENLABS = "elevenlabs api key";
 /** The picture models of the plan route that are on the reviewed list, as the CLI names them. The first is the usual one. */
 export const PLAN_MODELS = [
   { id: "gpt_image_2_6", name: "GPT Image 2.6" },
@@ -96,6 +100,8 @@ export class Studio {
   private higgsfield: HiggsfieldApiProvider | null = null;
   private higgsfieldHealth: core.HostHealth | null = null;
   private higgsfieldNote = "";
+  private elevenlabs: ElevenLabsProvider | null = null;
+  private elevenlabsNote = "";
   private plan: HiggsfieldProvider | null = null;
   private planHealth: core.HostHealth | null = null;
   private secrets: SecretStore;
@@ -125,6 +131,11 @@ export class Studio {
     if (higgsfieldKey) {
       this.higgsfield = this.makeHiggsfield(higgsfieldKey);
       void this.checkHiggsfield().catch((error) => console.error(error));
+    }
+    const elevenlabsKey = await this.secrets.get(ELEVENLABS).catch(() => null);
+    if (elevenlabsKey) {
+      this.elevenlabs = this.makeElevenLabs(elevenlabsKey);
+      void this.elevenlabs.health().catch((error) => console.error(error));
     }
     if (this.settings.higgsfieldPlan) {
       this.plan = this.makePlan(this.settings.higgsfieldPlan.model);
@@ -486,10 +497,81 @@ export class Studio {
     this.options.home.save(this.settings);
   }
 
-  /** The maker the user chose for a type, or the one that already has a job. */
+  private makeElevenLabs = (key: string) =>
+    new ElevenLabsProvider({ key, folder: join(this.options.home.folder, "elevenlabs"), api: this.options.elevenlabsApi });
+
+  /**
+   * Checks an ElevenLabs API key without spending credits, keeps it in the keychain and makes sound effects with it from now on.
+   * Only a key ElevenLabs accepted is kept. One on the free plan makes sounds only for games that are not sold.
+   */
+  async setElevenLabs(key: string) {
+    key = key.trim();
+    if (!key) {
+      if (!this.elevenlabs) throw new core.StudioError("Paste your ElevenLabs API key first.");
+      // The user may have changed the key's permissions at ElevenLabs.
+      this.elevenlabs.forget();
+      await this.elevenlabs.health();
+      return;
+    }
+    if (!/^[\x21-\x7e]+$/.test(key)) throw new core.StudioError("That is not a whole ElevenLabs API key. Paste it without spaces.");
+    const elevenlabs = this.makeElevenLabs(key);
+    const health = await elevenlabs.health();
+    // Without a plan in the answer, ElevenLabs refused the key or did not answer at all.
+    if (health.plan === undefined) throw new core.StudioError(health.reason);
+    this.elevenlabsNote = "";
+    await this.secrets.set(ELEVENLABS, key).catch(() => {
+      this.elevenlabsNote = "This computer has no keychain the studio can use, so you will need to paste the key again next time.";
+    });
+    this.elevenlabs = elevenlabs;
+    if (health.ready) this.setSounds("elevenlabs");
+  }
+
+  async removeElevenLabs() {
+    await this.secrets.set(ELEVENLABS, null).catch(() => {});
+    this.elevenlabs = null;
+    this.setSounds("wangp");
+    this.setMusic("wangp");
+  }
+
+  /** Music costs far more credits than a sound effect, so it goes to ElevenLabs only when the user says so. */
+  setMusic(maker: unknown) {
+    if (maker !== "wangp" && maker !== "elevenlabs") throw new core.StudioError("Choose WanGP or ElevenLabs.");
+    if (maker === "elevenlabs" && !this.elevenlabs) throw new core.StudioError("Connect ElevenLabs first.");
+    if (maker === "elevenlabs" && !this.elevenlabs?.seen?.music)
+      throw new core.StudioError("Music at ElevenLabs needs a paid plan: the free plan has no access to it.");
+    this.settings.music = maker === "elevenlabs" ? maker : undefined;
+    this.options.home.save(this.settings);
+  }
+
+  /** Who makes music now. A plan that stopped being paid for sends music back to WanGP until it is paid for again. */
+  private get music() {
+    return this.settings.music === "elevenlabs" && this.elevenlabs?.seen?.music !== false ? "elevenlabs" : undefined;
+  }
+
+  setSounds(maker: unknown) {
+    if (maker !== "wangp" && maker !== "elevenlabs") throw new core.StudioError("Choose WanGP or ElevenLabs.");
+    if (maker === "elevenlabs" && !this.elevenlabs) throw new core.StudioError("Connect ElevenLabs first.");
+    this.settings.sounds = maker === "elevenlabs" ? maker : undefined;
+    this.options.home.save(this.settings);
+  }
+
+  /** The maker the user chose for a type, or the one that already has a job. Voices and 3D models are always WanGP's. */
   private maker(type: core.AssetType, has?: core.MakerId): core.RenderProvider | null {
-    const chosen = has ?? (PICTURES.includes(type) && this.settings.pictures ? this.settings.pictures : "wangp");
-    return chosen === "higgsfield" ? this.higgsfield : chosen === "higgsfield-plan" ? this.plan : this.provider;
+    const choice = PICTURES.includes(type)
+      ? this.settings.pictures
+      : type === "sfx"
+        ? this.settings.sounds
+        : type === "music"
+          ? this.music
+          : undefined;
+    const chosen = has ?? choice ?? "wangp";
+    return chosen === "higgsfield"
+      ? this.higgsfield
+      : chosen === "higgsfield-plan"
+        ? this.plan
+        : chosen === "elevenlabs"
+          ? this.elevenlabs
+          : this.provider;
   }
 
   setLimits(input: { repairs?: number; minutes?: number; askBeforeMaking?: boolean }) {
@@ -571,6 +653,10 @@ export class Studio {
       /** The Higgsfield CLI's sign-in and the plan's credits. */
       higgsfieldPlan: this.plan && { health: this.planHealth, model: this.settings.higgsfieldPlan?.model ?? "", models: PLAN_MODELS },
       pictures: this.settings.pictures ?? "wangp",
+      // The plan is read again around every sound, so the credits left are current.
+      elevenlabs: this.elevenlabs && { health: this.elevenlabs.seen, note: this.elevenlabsNote },
+      sounds: this.settings.sounds ?? "wangp",
+      music: this.music ?? "wangp",
       /** The types something is connected for, and those that cost money each time. */
       makes: TYPES.filter((type) => this.maker(type) !== null),
       paid: TYPES.filter((type) => this.maker(type)?.paid),

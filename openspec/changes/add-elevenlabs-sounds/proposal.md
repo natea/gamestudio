@@ -9,7 +9,7 @@ A user without a graphics card can now make pictures with their own Higgsfield k
 - Settings gets an **ElevenLabs** section next to Higgsfield. The user pastes their own ElevenLabs API key, the studio checks it for free, and keeps it in the system keychain.
 - With a key connected, the user chooses who makes sound effects: **WanGP** or **ElevenLabs**. Music, voice, 3D models and pictures are not affected.
 - Sound effects made at ElevenLabs cost the user's ElevenLabs credits, so they always wait for the user's approval, even when "Ask before making" is off.
-- The studio refuses to make sounds for a game with a key on ElevenLabs' free plan, because that plan has no commercial licence.
+- With a key on ElevenLabs' free plan, which has no commercial licence, the studio makes sounds only for games marked non-commercial. A game marked commercial needs a paid plan, and a free-plan sound blocks its release.
 - A new entry in the reviewed model list covers ElevenLabs sound effects, with the terms that matter: paid plan needed, and clips only inside a game, never as a standalone file or sound library.
 - Ambient sounds that must repeat are asked for as loops.
 - Not included: ElevenLabs music (the Eleven Music terms appear to bar commercial video games), voices, a spending limit, and the price in dollars.
