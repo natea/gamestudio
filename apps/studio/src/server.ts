@@ -124,6 +124,19 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
     studio.setPictures(body.maker);
     return done();
   }
+  if (parts[0] === "elevenlabs" && !get) {
+    if (parts[1] === "remove") await studio.removeElevenLabs();
+    else await studio.setElevenLabs(text("key"));
+    return done(studio.state().elevenlabs ?? {});
+  }
+  if (parts[0] === "sounds" && !get) {
+    studio.setSounds(body.maker);
+    return done();
+  }
+  if (parts[0] === "music" && !get) {
+    studio.setMusic(body.maker);
+    return done();
+  }
   if (parts[0] === "itch" && parts[1] === "sign-out" && !get) {
     studio.itch.signOut();
     return done();

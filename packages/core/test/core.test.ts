@@ -257,6 +257,74 @@ describe("licenses", () => {
     expect(() => core.confirmCondition(project, "qwen-image-2.1", "any", "")).toThrow();
   });
 
+  test("sound effects from ElevenLabs are allowed with its reviewed model only, and wanted when it is the maker", () => {
+    const project = { ...core.openProject(root) };
+    expect(core.evaluateModels(using("eleven_text_to_sound_v3"), project)).toEqual([]);
+    expect(core.evaluateModels(using("eleven_text_to_sound_v2"), project)[0]!.reason).toContain("no reviewed license");
+    expect(core.evaluateModels(using("eleven_music_v1"), project)[0]!.reason).toContain("no reviewed license");
+    // Nothing to confirm first, unlike WanGP's model for the same type.
+    expect(core.modelsFor("sfx", project, "elevenlabs")).toEqual({ names: ["ElevenLabs Sound Effects v3"], blockedBy: [] });
+    expect(core.modelsFor("sfx", project, "wangp").names).toEqual([]);
+    expect(core.modelsFor("music", project, "higgsfield").names).toEqual(["ACE-Step 1.5"]);
+  });
+
+  test("a sound from ElevenLabs' free plan is only for a game that is never sold", () => {
+    const sold = { ...core.openProject(root) };
+    const free = { ...sold, intent: "non-commercial" as const };
+    const limited = { maker: "elevenlabs" as const, limited: true };
+    const made = using("eleven_text_to_sound_v3:free");
+    expect(core.evaluateModels(made, free)).toEqual([]);
+    expect(core.evaluateModels(made, sold)).toMatchObject([{ modelId: "elevenlabs-sound-effects-v3-free" }]);
+    expect(core.evaluateModels(made, sold)[0]!.reason).toContain("needs this sound made with a paid ElevenLabs plan");
+    // While the plan is the free one, that is what a sound would be made with.
+    expect(core.modelsFor("sfx", free, limited)).toEqual({ names: ["ElevenLabs Sound Effects v3 (free plan)"], blockedBy: [] });
+    expect(core.modelsFor("sfx", sold, limited)).toMatchObject({ names: [], blockedBy: [{ modelId: "elevenlabs-sound-effects-v3-free" }] });
+    expect(core.modelsFor("sfx", sold, { maker: "elevenlabs", limited: false }).names).toEqual(["ElevenLabs Sound Effects v3"]);
+    const jump: core.Asset = {
+      id: "jump",
+      type: "sfx",
+      purpose: "When the player jumps",
+      description: "A short soft hop",
+      limits: core.defaultLimits("sfx"),
+      current: 0,
+      versions: [],
+    };
+    expect(() => core.buildRequest("a", jump, sold, undefined, undefined, [], limited)).toThrow("free plan allows non-commercial use only");
+    expect(core.buildRequest("b", jump, free, undefined, undefined, [], limited).intent).toBe("non-commercial");
+    expect(core.buildRequest("c", jump, sold, undefined, undefined, [], "elevenlabs").intent).toBe("commercial");
+    // A game that turns commercial later must have the sound made again.
+    const used = { ...jump, current: 1, versions: [{ n: 1, provenance: { source: "generated", models: made } }] } as unknown as core.Asset;
+    expect(core.releaseProblems([used], free)).toEqual([]);
+    expect(core.releaseProblems([used], sold)).toMatchObject([
+      { asset: "jump", findings: [{ modelId: "elevenlabs-sound-effects-v3-free" }] },
+    ]);
+  });
+
+  test("music from ElevenLabs needs the Indie Game limits confirmed in a game that is sold, and nothing in one that is not", () => {
+    const sold = { ...core.openProject(root), confirmations: [] as core.ProjectInfo["confirmations"] };
+    const free = { ...sold, intent: "non-commercial" as const };
+    expect(core.modelsFor("music", free, "elevenlabs")).toEqual({ names: ["Eleven Music v2"], blockedBy: [] });
+    expect(core.evaluateModels(using("music_v2"), free)).toEqual([]);
+    const held = core.modelsFor("music", sold, "elevenlabs");
+    expect(held.names).toEqual([]);
+    expect(held.blockedBy[0]!.conditions!.map((one) => one.id)).toEqual(["game-revenue", "developer-revenue"]);
+    core.confirmCondition(sold, "elevenlabs-music", "game-revenue", "2026-12-31");
+    expect(core.modelsFor("music", sold, "elevenlabs").blockedBy[0]!.conditions!.map((one) => one.id)).toEqual(["developer-revenue"]);
+    core.confirmCondition(sold, "elevenlabs-music", "developer-revenue", "2026-12-31");
+    expect(core.modelsFor("music", sold, "elevenlabs")).toEqual({ names: ["Eleven Music v2"], blockedBy: [] });
+    expect(core.evaluateModels(using("music_v2"), sold)).toEqual([]);
+    // A model ElevenLabs adds later, and the one it is removing, are not reviewed.
+    for (const other of ["music_v1", "music_v2_5", "music_v3"])
+      expect(core.evaluateModels(using(other), sold)[0]!.reason).toContain("no reviewed license");
+    // Music made elsewhere is not affected, and half a minute is asked for unless the asset allows less.
+    expect(core.modelsFor("music", free).names).toEqual(["ACE-Step 1.5"]);
+    const theme = { id: "theme", type: "music", purpose: "Plays all the time", description: "Calm forest music", current: 0, versions: [] };
+    const asked = (limits: core.Asset["limits"]) =>
+      core.buildRequest("m", { ...theme, limits } as core.Asset, free, undefined, undefined, [], "elevenlabs").asset!.seconds;
+    expect(asked(core.defaultLimits("music"))).toBe(30);
+    expect(asked({ ...core.defaultLimits("music"), maxSeconds: 12 })).toBe(12);
+  });
+
   test("turning a project commercial lists what must be replaced", () => {
     const info = { ...core.openProject(root), intent: "non-commercial" as const };
     core.planAssets(root, [plan("a"), plan("b")]);

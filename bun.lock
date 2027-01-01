@@ -19,6 +19,7 @@
         "@studio/core": "workspace:*",
         "@studio/itch-page": "workspace:*",
         "@studio/playtest": "workspace:*",
+        "@studio/render-elevenlabs": "workspace:*",
         "@studio/render-higgsfield": "workspace:*",
         "@studio/render-wangp": "workspace:*",
         "preact": "^11.3.0",
@@ -46,6 +47,12 @@
     },
     "packages/playtest": {
       "name": "@studio/playtest",
+    },
+    "packages/render-elevenlabs": {
+      "name": "@studio/render-elevenlabs",
+      "dependencies": {
+        "@studio/core": "workspace:*",
+      },
     },
     "packages/render-higgsfield": {
       "name": "@studio/render-higgsfield",
@@ -94,6 +101,8 @@
     "@studio/itch-page": ["@studio/itch-page@workspace:packages/itch-page"],
 
     "@studio/playtest": ["@studio/playtest@workspace:packages/playtest"],
+
+    "@studio/render-elevenlabs": ["@studio/render-elevenlabs@workspace:packages/render-elevenlabs"],
 
     "@studio/render-higgsfield": ["@studio/render-higgsfield@workspace:packages/render-higgsfield"],
 
