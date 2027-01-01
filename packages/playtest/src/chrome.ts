@@ -14,7 +14,7 @@ const PLACES: Partial<Record<NodeJS.Platform, string[]>> = {
   ),
 };
 
-/** An installed Chrome, Edge or Chromium, or null. CHROME_PATH overrides the search. */
+/** An installed Chrome, Edge or Chromium, or null. CHROME_PATH overrides the search. CHROME_FLAGS adds flags to the hidden browser. */
 export function findChrome(): string | null {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
   for (const place of PLACES[process.platform] ?? []) {
@@ -215,6 +215,8 @@ async function hidden(chrome: string, size: { width: number; height: number }): 
     "--enable-unsafe-swiftshader",
     // Containers and CI machines often can't start Chrome's own sandbox. Only use this with games you trust.
     ...(process.env.CHROME_NO_SANDBOX ? ["--no-sandbox"] : []),
+    // A computer with no screen draws 3D on its processor unless it is told how to reach its graphics card.
+    ...(process.env.CHROME_FLAGS?.split(/\s+/).filter(Boolean) ?? []),
   ];
   const child = Bun.spawn([chrome, ...flags, "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
   const end = async () => {

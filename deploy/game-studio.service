@@ -1,5 +1,5 @@
 # The production studio, as a systemd user service. scripts/install-service.sh installs it, and writes the file with
-# this computer's own values: GAMESTUDIO_SHARE (its Tailscale name) and CHROME_PATH (the browser for playtests).
+# this computer's own values: GAMESTUDIO_SHARE (its Tailscale name), CHROME_PATH (the browser for playtests) and CHROME_FLAGS (how it reaches the graphics card).
 # With lingering on, it starts at boot with nobody logged in. Logs: journalctl --user -u game-studio
 [Unit]
 Description=Game Studio

@@ -20,7 +20,7 @@ scripts/install-service.sh spark
 bun scripts/deploy.ts
 ```
 
-The first command copies [game-studio.service](../deploy/game-studio.service) and writes `~/.config/game-studio.env` on the server, with its Tailscale name and its browser. The second builds the studio, puts it there and starts it.
+The first command copies [game-studio.service](../deploy/game-studio.service) and writes `~/.config/game-studio.env` on the server, with its Tailscale name and its browser. On a server with an NVIDIA card it also sets `CHROME_FLAGS`, so the playtest browser draws 3D on the card and not on the processor. The second builds the studio, puts it there and starts it.
 
 To see the link, run this in a terminal and keep the answer to yourself. Whoever has it can do everything you can in the studio:
 
