@@ -26,15 +26,15 @@ Games are saved in the `Games` folder in your home folder. Settings are in `.gam
 
 ## Choose a coding agent
 
-The coding agent writes and repairs the games. Install one of these and sign in to it once in a terminal. The studio never asks for or stores the agent's keys.
+The coding agent writes and repairs the games. Install one of these and sign in to it once in a terminal. The studio never asks for or stores the agent's keys. [Set up the coding agents](coding-agents.md) has every command, also for a server without a screen.
 
 | Agent | Get it | Sign in | Tested with |
 | --- | --- | --- | --- |
 | [Claude Code](https://claude.com/claude-code) | from its site | run `claude` and sign in | 2.1.350 |
 | [Codex](https://developers.openai.com/codex/cli) | from its site | run `codex login` | 0.177.4 |
 | [OpenCode](https://opencode.ai) | from its site | run `opencode auth login` and choose a provider | 2.4.5 |
-| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | from its site | run `gemini` and sign in with Google, or set `GEMINI_API_KEY` | 0.47.0 |
-| Grok Build | from its site (installs `grok-build`) | run `grok-build agent login`, or set `GROK_BUILD_API_KEY`. Its default model must be one your plan includes, such as a Grok model | 2026.12.15 |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | from its site | a paid API key in `GEMINI_API_KEY`, or a company Code Assist license. Personal Google plans no longer work with it | 0.47.0 |
+| [Grok Build](https://docs.grok.com/build) | the desktop app from its site, which has the `grok-build` command | run `grok-build agent login`, or set `GROK_BUILD_API_KEY`. Its default model must be one your plan includes, such as a Grok model | 2026.12.15 |
 
 On its first start the studio chooses the first agent in this list that is ready. Change it in **Settings**, **Coding agent**, which shows whether each one is installed and signed in, and how to fix it if not. Claude Code is the agent the studio is tested with most. Gemini CLI has not yet been run end to end with the studio.
 
