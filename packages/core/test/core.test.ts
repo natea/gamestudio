@@ -257,6 +257,21 @@ describe("licenses", () => {
     expect(() => core.confirmCondition(project, "qwen-image-2.1", "any", "")).toThrow();
   });
 
+  test("MiniMax-Music3 music needs its name shown and the revenue limit confirmed", () => {
+    const project = { ...core.openProject(root) };
+    const found = core.evaluateModels(using("minimax_music3"), project)[0]!;
+    expect(found).toMatchObject({ modelId: "minimax-music3" });
+    expect(found.conditions!.map((one) => one.id)).toEqual(["display", "revenue"]);
+    expect(found.conditions![0]!.text).toContain('"MiniMax-Music3"');
+    expect(core.findModel("MiniMaxAI/MiniMax-Music3")?.id).toBe("minimax-music3");
+    core.confirmCondition(project, "minimax-music3", "display", "2026-12-31");
+    core.confirmCondition(project, "minimax-music3", "revenue", "2026-12-31");
+    expect(core.evaluateModels(using("minimax_music3"), project)).toEqual([]);
+    expect(core.evaluateModels(using("minimax_music3"), { intent: "non-commercial", confirmations: [] })).toEqual([]);
+    // The studio still asks for ACE-Step for music; MiniMax-Music3 is only reviewed, not routed to.
+    expect(core.modelsFor("music", project).names).toEqual(["ACE-Step 1.5"]);
+  });
+
   test("turning a project commercial lists what must be replaced", () => {
     const info = { ...core.openProject(root), intent: "non-commercial" as const };
     core.planAssets(root, [plan("a"), plan("b")]);

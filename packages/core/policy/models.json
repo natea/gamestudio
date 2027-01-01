@@ -109,6 +109,27 @@
       "reviewed": "2026-12-17"
     },
     {
+      "id": "minimax-music3",
+      "name": "MiniMax-Music3",
+      "match": ["minimax_music3", "MiniMaxAI/MiniMax-Music3"],
+      "class": "conditional",
+      "license": "MiniMax-Music3 Community License",
+      "link": "https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE",
+      "reviewed": "2026-12-31",
+      "conditions": [
+        {
+          "id": "display",
+          "text": "The game shows \"MiniMax-Music3\" prominently in its own screens, for example on the title or credits screen, not only on a separate web page."
+        },
+        {
+          "id": "revenue",
+          "text": "You and your affiliates together earn no more than US$20,000,000 a year from products that use it, or MiniMax has given you written permission (api@minimax.io)."
+        }
+      ],
+      "terms": "MIT-style grant of the weights and code, with commercial terms: show \"MiniMax-Music3\" in the product's user interface, and get MiniMax's written permission above US$20M yearly revenue. The license says nothing about who owns the music it makes and puts all risk of using it on you. Its Acceptable Use Policy also asks that machine-made content put in public be clearly disclosed as machine-made, and bars military use. A product that lets other people generate music with the model must run safeguards against misuse; a game that only ships the finished tracks does not. Read at revision 1b525cc, same LICENSE as fbdf52f.",
+      "notice": "Music made with MiniMax-Music3"
+    },
+    {
       "id": "qwen3-tts",
       "name": "Qwen3-TTS",
       "match": ["qwen3_tts_voicedesign", "qwen3_tts_customvoice", "qwen3_tts_base"],
