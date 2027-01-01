@@ -19,7 +19,7 @@ The dot at the top right says whether WanGP is connected. You can make a whole g
 
 Write what the game is about in a sentence or two: who you play, what you do, and what makes it hard. Then choose:
 
-- **Look:** 2D with Phaser, 3D with three.js, or let the studio decide from your description.
+- **Kind:** a 2D game with Phaser, a 3D game with three.js, a [Minecraft mod](#make-a-minecraft-mod), or let the studio decide from your description.
 - **Plan:** *Sell it* or *Never sell it*. Selling allows fewer AI models, because some licenses forbid commercial use. You can change this later on the Release tab.
 
 Choose **Make the game**. The coding agent builds the first version, plays it in a hidden Chrome window to check that it starts and responds to the keys, and repairs it if it doesn't. This takes a few minutes. The game is saved in `~/Games/<name>`.
@@ -87,6 +87,50 @@ The studio never changes the price or visibility, and never publishes the page. 
 If itch.io changes its form, nothing is saved, and **Fill it in by hand instead** gives you the same text and pictures.
 
 To change the game's name, edit it at the top of the Release tab. A title drawn inside the game is part of the game, so ask for that in the chat.
+
+## Make a Minecraft mod
+
+The studio can also make mods for Minecraft: Java Edition, with the [Fabric](https://fabricmc.net) loader. The studio must run on Linux for this, see [install.md](install.md#make-minecraft-mods). You can play the mod on any computer that runs Minecraft: Java Edition.
+
+The studio has its own guide for this, with what to click in Minecraft if you have never used mods. Choose **Open the guide** on the home page, or **Guide** in a mod.
+
+1. **Describe it.** Choose **Minecraft mod, with Fabric** and say what the mod adds, what happens when the player uses it, and how they get it. The first time, the studio lists what it has to download and waits for you to agree.
+2. **Look at the pictures.** Every version is tested on a Minecraft server and in the real game before you see it. The Play tab shows pictures from that test. Ask for changes in the conversation, as with a game. A change that fails its tests is undone.
+3. **Play it.** **Download the mod** on the Play tab gives you the tested file on the computer you are using. The tab also lists the Minecraft, Fabric loader and Fabric API versions it needs.
+
+What to know:
+
+- The studio makes Fabric mods for one Minecraft version at a time. It doesn't make server plugins, NeoForge mods or add-ons for Bedrock Edition.
+- The coding agent can reuse Minecraft's own pictures and sounds, and can't draw new ones. Files you attach show it what you mean. They don't become part of the mod.
+- A mod can do anything on a player's computer that the player can, and a coding agent wrote it. Play it yourself before you share it.
+- Minecraft's [license](https://www.minecraft.net/en-us/eula) lets you share mods you made, but not sell them. Don't start a mod's name with Minecraft.
+
+### Release a mod
+
+On the Release tab of a mod:
+
+1. Choose a license, and the name to put on it.
+2. Ask in the conversation to add the new version to the changelog, such as "Add version 1.1.0 to the changelog, with what players will notice".
+3. Enter the version and choose **Make the release**. The finished file is tested in the game once more, and that exact file is the one you can download or upload.
+
+You can send the file to friends yourself, or upload it from the studio. You don't need a GitHub account or repository.
+
+| | CurseForge | Modrinth |
+| --- | --- | --- |
+| Who can find the mod | Everyone, after CurseForge's people approve it | People with the link. Modrinth's [rules](https://modrinth.com/legal/rules) don't allow public pages for mods that AI wrote, and the studio's agent writes the code |
+| Before the first upload | Create the project on [CurseForge](https://authors.curseforge.com), with a real description and pictures from the game | Create the project on [Modrinth](https://modrinth.com/dashboard/projects) and set its visibility to Unlisted |
+| Your token | Make one under [API tokens](https://authors.curseforge.com/#/settings/api-tokens) | Make one under [personal access tokens](https://modrinth.com/settings/pats), with only these permissions: Read projects, Read versions and Create versions |
+| The studio asks for | The project's number and name | The project's address |
+
+Paste the tokens in **Settings**, **Minecraft mods**. The studio keeps them with its other secrets, never shows them again and never gives them to the coding agent.
+
+Choose **Upload…** under a store. The studio shows the project, the version and the file, and sends nothing until you confirm.
+
+- **CurseForge:** the approved file stays hidden until you release it there yourself, unless you untick that.
+- **Modrinth:** the studio reads the project right before each upload, and sends nothing if the page is public or is asking to become public. It also lists which AI disclosures to tick there. Modrinth says AI-written mods can be unlisted "in most cases", so it may still refuse one.
+- **No answer:** if the connection breaks off, the studio says it doesn't know whether the file arrived. Look on the store before you send it again.
+
+The rules of both stores were last read on 2027-01-01.
 
 ## Tips
 

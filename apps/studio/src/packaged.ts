@@ -21,5 +21,11 @@ await start(packagedBuild(info.version, process.execPath), [process.execPath], a
     for (const old of new Bun.Glob("*").scanSync({ cwd: dirname(folder), onlyFiles: false }))
       if (join(dirname(folder), old) !== folder) rmSync(join(dirname(folder), old), { recursive: true, force: true });
   }
-  return { templates: join(folder, "templates"), skills: join(folder, "skills"), ui: join(folder, "ui") };
+  return {
+    templates: join(folder, "templates"),
+    skills: join(folder, "skills"),
+    minecraftSkills: join(folder, "minecraft-skills"),
+    studioSkills: join(folder, "studio-skills"),
+    ui: join(folder, "ui"),
+  };
 });

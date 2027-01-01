@@ -1,8 +1,28 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type AgentEvent, type AgentId, type AgentRunner, type Checks, type Limits, runRequest } from "@studio/agent-runner";
 import * as core from "@studio/core";
 import type { ItchPage } from "@studio/itch-page";
+import {
+  curseforgeFiles,
+  disclosures,
+  findModFile,
+  findOnModrinth,
+  type ModFile,
+  type ModRelease,
+  type ModTest,
+  makeModRelease,
+  modrinthProject,
+  nextVersion,
+  type Sent,
+  STORES,
+  type StoreId,
+  type StoreOptions,
+  setLicense,
+  testFolder,
+  uploadToCurseForge,
+  uploadToModrinth,
+} from "@studio/minecraft";
 import { type GameServer, type Share, serveGame } from "@studio/playtest";
 import { StorePage, WRITE_PAGE } from "./store-page.ts";
 
@@ -21,6 +41,9 @@ export interface Proposal {
   references: string[];
   at: string;
 }
+
+/** The tested mod on the Play tab. */
+export type ShownMod = Omit<ModFile, "path"> & { screenshots: string[]; made: string };
 
 const PICTURE = /\.(png|jpe?g|webp)$/i;
 
@@ -58,7 +81,37 @@ export interface Tools {
   share?: Share;
   /** The studio is about to restart, so nothing new begins by itself. */
   closing?: () => boolean;
+  /** For a mod: answers the agent's build and test commands, and the folder with the game's code. */
+  mod?: { help: (root: string) => () => void; reads?: () => string | undefined };
 }
+
+/** What became of sending a mod to one store. */
+export type Upload = (Sent | { state: "sending"; link: string }) & {
+  project: string;
+  name: string;
+  version: string;
+  sha512: string;
+  at: string;
+};
+
+interface ModReleaseRecord extends ModRelease {
+  checkpoint: string;
+  name: string;
+  uploads: Partial<Record<StoreId, Upload>>;
+}
+
+/** What the user saw and agreed to, sent back as the confirmation. */
+export interface StoreUpload {
+  project: string;
+  name: string;
+  confirm: string;
+  waitForMe?: boolean;
+  disclosed?: boolean;
+  /** The user looked and the file isn't there. */
+  again?: boolean;
+}
+export const confirmation = (store: StoreId, project: string, name: string, release: Pick<ModRelease, "full" | "sha512">) =>
+  `${store} ${project} ${name} ${release.full} ${release.sha512}`;
 
 /** Which version of the game a release holds, and what was uploaded. */
 interface ReleaseRecord {
@@ -74,7 +127,14 @@ ${description}
 Make it small but complete: a clear goal, something in the way, a win and a loss or an ending, and a way to start again. It should feel good to control. Show the controls on screen.
 Use placeholders for all art and sound, and list everything worth generating in assets/plan.json: the main sprites or models, backgrounds or textures, one music loop and the important sounds. Write descriptions that share one art style.`;
 
-/** One open game. Only one thing changes it at a time. */
+const FIRST_MOD = (description: string) => `Make the first version of this Minecraft mod:
+
+${description}
+
+Make it small but complete: it does what is described, a player can get it in Survival and find it in the Creative inventory, and every name and hint is written out. It must work on a server and leave everything else in the game as it is.
+Add a server test for each rule, and a client test that uses the mod like a player and takes screenshots that show it. Replace "First version." in CHANGELOG.md with what the mod does, and put a sentence about it at the start of the description in fabric.mod.json.`;
+
+/** One open game or mod. Only one thing changes it at a time. */
 export class OpenProject {
   readonly assets: core.AssetService;
   readonly page: StorePage;
@@ -107,6 +167,13 @@ export class OpenProject {
   get id() {
     return basename(this.root);
   }
+  get isMod() {
+    return core.openProject(this.root).kind === "minecraft";
+  }
+  /** What to call it in a sentence. */
+  private get thing() {
+    return this.isMod ? "mod" : "game";
+  }
   private get talkPath() {
     return join(this.root, ".studio", "conversation.json");
   }
@@ -128,7 +195,7 @@ export class OpenProject {
     stage: string,
     work: (signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
-    if (this.work) throw new core.StudioError("The game is being changed right now. Wait for that to finish, or stop it.");
+    if (this.work) throw new core.StudioError(`The ${this.thing} is being changed right now. Wait for that to finish, or stop it.`);
     const stop = new AbortController();
     this.work = { kind, stage, log: [], started: Date.now(), stop };
     try {
@@ -142,10 +209,18 @@ export class OpenProject {
     if (this.work) this.work.stage = text;
   }
 
-  private show() {
+  private async show() {
     const next = `${this.previewFolder}-next`;
     rmSync(next, { recursive: true, force: true });
-    cpSync(join(this.root, "dist"), next, { recursive: true });
+    if (this.isMod) {
+      // The file that just passed its tests, with the pictures from the game.
+      const { path, ...file } = await findModFile(this.root);
+      const shots = readdirSync(testFolder(this.root)).filter((name) => name.endsWith(".png"));
+      mkdirSync(next, { recursive: true });
+      cpSync(path, join(next, file.name));
+      for (const name of shots) cpSync(join(testFolder(this.root), name), join(next, name));
+      core.writeJson(join(next, "mod.json"), { ...file, screenshots: shots.sort(), made: new Date().toISOString() } satisfies ShownMod);
+    } else cpSync(join(this.root, "dist"), next, { recursive: true });
     rmSync(this.previewFolder, { recursive: true, force: true });
     renameSync(next, this.previewFolder);
     this.preview++;
@@ -159,9 +234,11 @@ export class OpenProject {
       const built = await this.tools.checks.build(this.root, signal);
       if (!built.ok) throw new core.StudioError(built.error ?? "The project could not be built.");
       await core.saveCheckpoint(this.root, "Starting point");
-      this.show();
+      // A blank mod has nothing to see, and only tested mods are offered for download.
+      if (info.kind === "web") await this.show();
     });
-    await this.change(FIRST(info.description), "First playable version");
+    if (info.kind === "minecraft") await this.change(FIRST_MOD(info.description), "First version");
+    else await this.change(FIRST(info.description), "First playable version");
   }
 
   /** After the studio closed in the middle of a change, go back to the last state that worked. */
@@ -169,7 +246,7 @@ export class OpenProject {
     if (!existsSync(this.workPath)) return;
     await core.discardAttempt(this.root);
     rmSync(this.workPath, { force: true });
-    this.say("problem", "The studio closed while it was changing the game, so that change was undone. Ask again to retry it.");
+    this.say("problem", `The studio closed while it was changing the ${this.thing}, so that change was undone. Ask again to retry it.`);
   }
 
   private get attachmentFolder() {
@@ -207,7 +284,7 @@ export class OpenProject {
   async ask(text: string, files: Attachment[] = []) {
     const attached = this.attachments(files);
     if (!text.trim() && !attached.length) throw new core.StudioError("Write what you want to change.");
-    if (this.work) throw new core.StudioError("The game is being changed right now. Wait for that to finish, or stop it.");
+    if (this.work) throw new core.StudioError(`The ${this.thing} is being changed right now. Wait for that to finish, or stop it.`);
     const status = await this.tools.agent().runner.detect();
     if (!status.ready) throw new core.StudioError(status.reason);
     const said = text.trim();
@@ -232,12 +309,14 @@ export class OpenProject {
       this.tools.guidance?.();
       const result = await this.exclusive("request", "Starting", async (signal) => {
         core.writeJson(this.workPath, { label });
+        const done = this.isMod ? this.tools.mod?.help(this.root) : undefined;
         try {
           return await runRequest({
             root: this.root,
             request,
             label,
             runner: agent.runner,
+            reads: this.isMod ? this.tools.mod?.reads?.() : undefined,
             checks: this.tools.checks,
             limits: this.tools.limits(),
             session: this.talk.session,
@@ -245,12 +324,13 @@ export class OpenProject {
             onEvent: (event) => this.hear(event),
           });
         } finally {
+          done?.();
           rmSync(this.workPath, { force: true });
         }
       });
       this.talk.session = result.session;
       if (result.outcome === "ready") {
-        this.show();
+        await this.show();
         this.say("studio", result.summary || "Done.");
         this.makeNew();
         if (result.redo?.length) await this.redo(result.redo);
@@ -262,11 +342,11 @@ export class OpenProject {
           );
           await this.takePictures();
         }
-      } else if (result.outcome === "stopped") this.say("studio", "Stopped. The game is back to the last version that worked.");
+      } else if (result.outcome === "stopped") this.say("studio", `Stopped. The ${this.thing} is back to the last version that worked.`);
       else
         this.say(
           "problem",
-          `This change didn't work out, so the game is back to the last version that did.\n\n${result.problems.join("\n")}`,
+          `This change didn't work out, so the ${this.thing} is back to the last version that did.\n\n${result.problems.join("\n")}`,
         );
     } catch (error) {
       this.say("problem", error instanceof Error ? error.message : String(error));
@@ -409,10 +489,10 @@ export class OpenProject {
     const built = await this.tools.checks.build(this.root, signal);
     if (!built.ok) return [built.error ?? "The build failed."];
     this.stage("Testing");
-    const played = await this.tools.checks.playtest(this.root);
+    const played = await this.tools.checks.playtest(this.root, signal);
     if (!played.ok) return played.problems;
     await core.saveCheckpoint(this.root, label);
-    this.show();
+    await this.show();
     return [];
   }
 
@@ -476,13 +556,19 @@ export class OpenProject {
     await this.exclusive("restore", "Going back", async (signal) => {
       await core.restoreCheckpoint(this.root, id);
       const label = (await core.listCheckpoints(this.root)).find((one) => one.id === id)?.label ?? "an earlier version";
-      const built = await this.tools.checks.build(this.root, signal);
-      if (built.ok) this.show();
+      let built = await this.tools.checks.build(this.root, signal);
+      // A mod is offered for download, so the file made again is tested again.
+      if (built.ok && this.isMod) {
+        this.stage("Testing");
+        const { ok, problems } = await this.tools.checks.playtest(this.root, signal);
+        built = { ok, error: problems.join("\n") };
+      }
+      if (built.ok) await this.show();
       this.say(
         built.ok ? "studio" : "problem",
         built.ok
           ? `Back to "${label}". Later versions are still in the list.`
-          : `Back to "${label}", but it no longer builds: ${built.error}`,
+          : `Back to "${label}", but it no longer ${this.isMod ? "passes its tests" : "builds"}: ${built.error}`,
       );
     });
     // The agent's memory describes a game that is no longer there.
@@ -502,7 +588,7 @@ export class OpenProject {
   }
 
   async rename(name: string) {
-    await this.exclusive("assets", "Renaming the game", async () => {
+    await this.exclusive("assets", `Renaming the ${this.thing}`, async () => {
       await core.keepOutsideEdits(this.root);
       core.renameProject(this.root, name);
       const { name: now } = core.openProject(this.root);
@@ -562,6 +648,168 @@ export class OpenProject {
 
   private get releasePath() {
     return join(this.root, ".studio", "release.json");
+  }
+
+  /** Why the last release of a mod was not made. */
+  private releaseProblem = "";
+
+  /** The tested mod on the Play tab, or null before there is one. */
+  private get shown(): ShownMod | null {
+    const path = join(this.previewFolder, "mod.json");
+    return existsSync(path) ? (core.readJson(path) as ShownMod) : null;
+  }
+
+  /** The mod's file or one of its pictures, by name. */
+  modFile(name: string): string | null {
+    const { shown } = this;
+    return shown && (name === shown.name || shown.screenshots.includes(name)) ? join(this.previewFolder, name) : null;
+  }
+
+  releaseFile(name: string): string | null {
+    const made = this.modRelease;
+    return made && (name === made.file || name === "CHANGELOG.md") ? join(this.releaseFolder, name) : null;
+  }
+
+  private get modRelease(): ModReleaseRecord | null {
+    if (!existsSync(this.releasePath)) return null;
+    const record = core.readJson(this.releasePath) as ModReleaseRecord;
+    return record.sha512 && existsSync(join(this.releaseFolder, record.file)) ? record : null;
+  }
+
+  async license(id: string, holder: string) {
+    await this.edit("Chose the license", () => setLicense(this.root, id, holder));
+  }
+
+  /** Makes a mod's release. The version number becomes part of the mod, and the tested file is the one kept. */
+  async releaseMod(version: string) {
+    this.releaseProblem = "";
+    try {
+      return await this.makeMod(version);
+    } catch (error) {
+      // Testing takes minutes, so the page learns this from the project's state.
+      this.releaseProblem = error instanceof Error ? error.message : String(error);
+      throw error;
+    }
+  }
+
+  private makeMod(version: string) {
+    return this.exclusive("release", "Testing the release", async (signal) => {
+      await core.keepOutsideEdits(this.root);
+      const made = await makeModRelease(this.root, this.releaseFolder, version, async (root) => {
+        const tested: Partial<ModTest> & { ok: boolean; problems: string[] } = await this.tools.checks.playtest(root, signal);
+        return { screenshots: [], ...tested };
+      });
+      const checkpoint = await core.saveCheckpoint(this.root, `Release ${made.version}`);
+      await this.show();
+      const { name } = core.openProject(this.root);
+      const uploads = existsSync(this.releasePath) ? ((core.readJson(this.releasePath) as Partial<ModReleaseRecord>).uploads ?? {}) : {};
+      core.writeJson(this.releasePath, { ...made, checkpoint, name, uploads } satisfies ModReleaseRecord);
+      return { version: made.full };
+    });
+  }
+
+  private noteUpload(store: StoreId, upload: Upload | undefined) {
+    const record = this.modRelease!;
+    core.writeJson(this.releasePath, { ...record, uploads: { ...record.uploads, [store]: upload } } satisfies ModReleaseRecord);
+  }
+
+  /** Reads a project on Modrinth, so the user confirms its real name. */
+  async lookAtModrinth(project: string, options: StoreOptions) {
+    return modrinthProject(project, options);
+  }
+
+  /** Sends the release to one store, once, after the user confirmed exactly this. */
+  async sendMod(store: StoreId, wanted: StoreUpload, options: StoreOptions): Promise<Upload> {
+    return this.exclusive("release", `Uploading to ${STORES[store].name}`, async () => {
+      const release = this.modRelease;
+      if (!release) throw new core.StudioError("Make a release first.");
+      if (wanted.confirm !== confirmation(store, wanted.project, wanted.name, release))
+        throw new core.StudioError("Confirm the store, the project, the version and the file first.");
+      const before = release.uploads[store];
+      const same = before?.sha512 === release.sha512 ? before.state : undefined;
+      if (same === "sent") throw new core.StudioError(`${STORES[store].name} already has this release.`);
+      if ((same === "unknown" || same === "sending") && wanted.again !== true)
+        throw new core.StudioError(`The last upload may have arrived. Look on ${STORES[store].name} before you send it again.`);
+      const path = join(this.releaseFolder, release.file);
+      const about = {
+        project: wanted.project,
+        name: wanted.name,
+        version: release.full,
+        sha512: release.sha512,
+        at: new Date().toISOString(),
+      };
+      let upload: () => Promise<Sent>;
+      let link = curseforgeFiles(wanted.project);
+      if (store === "modrinth") {
+        if (wanted.disclosed !== true) throw new core.StudioError("Tick the AI disclosures on Modrinth first, then say so here.");
+        // Read again right before sending: the page may have become public since the user looked.
+        const project = await modrinthProject(wanted.project, options);
+        if (project.id !== wanted.project || project.title !== wanted.name)
+          throw new core.StudioError("The project on Modrinth changed since you looked. Look at it again.");
+        if (project.refused) throw new core.StudioError(project.refused);
+        link = `https://modrinth.com/project/${project.slug}/versions`;
+        upload = () => uploadToModrinth(project, release, path, options);
+      } else
+        upload = () => uploadToCurseForge({ id: wanted.project, name: wanted.name }, release, path, wanted.waitForMe !== false, options);
+      // Written down first, so a studio that stops in the middle doesn't forget that the file may have arrived.
+      this.noteUpload(store, { ...about, state: "sending", link });
+      try {
+        const sent = { ...(await upload()), ...about };
+        this.noteUpload(store, sent);
+        return sent;
+      } catch (error) {
+        // Refused here, before anything was sent.
+        this.noteUpload(store, before);
+        throw error;
+      }
+    });
+  }
+
+  /** After a lost answer, asks Modrinth whether the file is there. */
+  async findUpload(options: StoreOptions) {
+    return this.exclusive("release", "Asking Modrinth", async () => {
+      const release = this.modRelease;
+      const upload = release?.uploads.modrinth;
+      if (!release || !upload) throw new core.StudioError("Nothing was sent to Modrinth.");
+      if (upload.sha512 !== release.sha512) throw new core.StudioError("That upload was an older release. Look for it on Modrinth.");
+      const found = await findOnModrinth(upload.project, release, options);
+      if (!found) throw new core.StudioError("Modrinth did not answer. Try again later, or look at its page.");
+      const { project, name, version, sha512, at } = upload;
+      this.noteUpload("modrinth", { ...found, project, name, version, sha512, at });
+    });
+  }
+
+  /** What the screens of a mod show. Null for a game. */
+  private async modState(info: core.ProjectInfo) {
+    if (info.kind !== "minecraft") return null;
+    const record = this.modRelease;
+    const uploads = Object.entries(record?.uploads ?? {}).flatMap(([store, upload]) => {
+      if (!upload) return [];
+      // Sending can't be true when nothing is being sent: the studio stopped in between.
+      const lost = upload.state === "sending" && this.work?.kind !== "release";
+      const now = lost ? { ...upload, state: "unknown" as const, reason: "The studio stopped before the store answered." } : upload;
+      return [{ store: store as StoreId, ...now, old: upload.sha512 !== record!.sha512 }];
+    });
+    return {
+      ...info.minecraft,
+      loader: core.MINECRAFT.loader,
+      fabricApi: core.MINECRAFT.fabricApi,
+      shown: this.shown,
+      nextVersion: nextVersion(this.root),
+      problem: this.releaseProblem,
+      uploads,
+      release: record && {
+        full: record.full,
+        file: record.file,
+        sha512: record.sha512,
+        bytes: record.bytes,
+        changelog: record.changelog,
+        license: record.license,
+        made: record.made,
+        old: record.name !== info.name || (await core.changedSince(this.root, record.checkpoint)),
+        disclosures: disclosures(record),
+      },
+    };
   }
 
   async release() {
@@ -645,7 +893,10 @@ export class OpenProject {
         seconds: Math.round((Date.now() - this.work.started) / 1000),
       },
       checkpoints,
-      preview: existsSync(this.previewFolder) ? { url: this.server.url, securePort: this.server.securePort, build: this.preview } : null,
+      preview:
+        info.kind === "web" && existsSync(this.previewFolder)
+          ? { url: this.server.url, securePort: this.server.securePort, build: this.preview }
+          : null,
       assets: manifest.assets.map((asset) => ({
         ...asset,
         problem: core.unsupported(asset),
@@ -656,9 +907,10 @@ export class OpenProject {
       problems: core.releaseProblems(manifest.assets, info),
       // Time at a paid service is not time on the user's own graphics card.
       cost: core.costSummary(jobs.filter((job) => !job.maker || job.maker === "wangp")),
-      release: await this.releaseState(info, checkpoints),
+      mod: await this.modState(info),
+      release: info.kind === "web" ? await this.releaseState(info, checkpoints) : null,
       page: this.page.state(),
-      disclosure: core.disclosure(info, manifest, this.page.textByAi),
+      disclosure: info.kind === "web" ? core.disclosure(info, manifest, this.page.textByAi) : "",
     };
   }
 

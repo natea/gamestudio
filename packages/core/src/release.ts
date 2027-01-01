@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { loadManifest } from "./manifest.ts";
 import { defaultPolicy, findModel, releaseProblems } from "./policy.ts";
 import { ENGINES, openProject } from "./project.ts";
-import { type AssetType, type Manifest, type ProjectInfo, StudioError } from "./types.ts";
+import { type AssetType, type Manifest, type ProjectInfo, StudioError, type WebProject } from "./types.ts";
 
 const html = (text: string) => text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
 const inUse = (manifest: Manifest) =>
@@ -13,7 +13,7 @@ const inUse = (manifest: Manifest) =>
   });
 
 /** Credits for what is really in the build: engine, models, required notices and the user's own files. */
-export function credits(root: string, project: ProjectInfo, manifest: Manifest): string {
+export function credits(root: string, project: WebProject, manifest: Manifest): string {
   const used = inUse(manifest);
   const models = new Map(
     used.flatMap(({ version }) =>
@@ -144,6 +144,7 @@ export interface ReleaseChecks {
 /** Makes a release folder that runs from any static web server. Refuses, changing nothing, if a check fails. */
 export async function exportRelease(root: string, target: string, checks: ReleaseChecks, text: boolean | null = null) {
   const project = openProject(root);
+  if (project.kind !== "web") throw new StudioError("A mod has its own kind of release.");
   const manifest = loadManifest(root);
   const blocked = releaseProblems(manifest.assets, project);
   if (blocked.length)

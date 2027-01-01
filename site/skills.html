@@ -107,6 +107,11 @@ svg .mask { fill: var(--paper); }
 .detail { margin-top: 1.4rem; padding: 1rem 1.2rem; border: 2px dashed var(--paper-line); border-radius: 6px; color: var(--ink-soft); }
 .detail h4 { margin: 0 0 0.3rem; font: 400 1.15rem/1.2 var(--display); color: var(--ink); }
 .detail p { margin: 0; }
+.sheet > h3 { margin: 1.4rem 0 0.6rem; font: 600 1rem/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.1em; border-bottom: 2px solid var(--ink); padding-bottom: 0.3rem; }
+.mods { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 0.9rem 1.6rem; }
+.mods dt { font-weight: 600; }
+.mods dd { margin: 0; color: var(--ink-soft); }
+.mods code { white-space: nowrap; font: 600 0.9em var(--label); letter-spacing: 0.03em; color: var(--ink); background: #fff2b0; padding: 0.05em 0.35em; border-radius: 3px; }
 .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: clamp(1.8rem, 3.5vw, 2.6rem) 0 0; padding: 0; list-style: none; }
 .facts li { border-top: 3px solid var(--tmold); padding-top: 0.6rem; }
 .facts b { display: block; font: 400 clamp(1.8rem, 1.2rem + 2vw, 2.8rem)/1 var(--display); }
@@ -128,7 +133,7 @@ footer p { margin: 0 auto; max-width: 1120px; }
     <p class="kicker"><a href="./" style="text-decoration:none">Game Studio</a> · the skill pack inside</p>
     <h1>How the agent designs</h1>
     <nav aria-label="Sections"><ul>
-      <li><a href="./">Home</a></li><li><a href="#loop">The loop</a></li><li><a href="#router">The router</a></li><li><a href="#wiring">The wiring</a></li><li><a href="#try">Try a request</a></li>
+      <li><a href="./">Home</a></li><li><a href="#loop">The loop</a></li><li><a href="#router">The router</a></li><li><a href="#wiring">The wiring</a></li><li><a href="#try">Try a request</a></li><li><a href="#minecraft">Minecraft mods</a></li>
     </ul></nav>
   </header>
   <main id="main">
@@ -334,9 +339,42 @@ footer p { margin: 0 auto; max-width: 1120px; }
         </div>
       </div>
     </section>
+
+    <section class="band deep" id="minecraft" aria-labelledby="minecraft-title">
+      <div class="wrap">
+        <h2 id="minecraft-title">Minecraft mods get their own guides</h2>
+        <p class="lede">A Minecraft mod doesn't get the game pack above. It gets these 13 guides, and one that Game Studio wrote itself for the Minecraft version it makes mods for. Where they disagree, that one wins.</p>
+        <div class="sheet">
+          <div class="sheet-head"><b>Minecraft guides</b><span>13 skills</span></div>
+          <h3>The studio makes and tests it</h3>
+          <dl class="mods">
+            <div><dt>Items, blocks and creatures</dt><dd>How to add new things to the game and decide what they do. <code>minecraft-modding</code></dd></div>
+            <div><dt>Tests in the game</dt><dd>How the agent checks that the mod does what you asked, and nothing else. <code>minecraft-testing</code></dd></div>
+            <div><dt>Recipes, loot and goals</dt><dd>Recipes, what chests and creatures drop, advancements and groups of items. <code>minecraft-datapack</code></dd></div>
+            <div><dt>Looks, names and sounds</dt><dd>How items and blocks look, what they are called and which sounds they play. <code>minecraft-resource-pack</code></dd></div>
+            <div><dt>New things in the world</dt><dd>Plants, ores, structures and places that appear when the world is made. <code>minecraft-world-generation</code></dd></div>
+            <div><dt>Commands</dt><dd>Things you type in the chat after a slash, and small scripts made of them. <code>minecraft-commands-scripting</code></dd></div>
+            <div><dt>Versions and changes</dt><dd>How to number versions and write down what changed, so players know what they get. <code>minecraft-ci-release</code></dd></div>
+          </dl>
+          <h3>Advice only</h3>
+          <dl class="mods">
+            <div><dt>Ideas for pictures</dt><dd>How to describe a picture, such as an icon or a texture, to someone or something that draws. <code>minecraft-imagegen</code></dd></div>
+            <div><dt>Mods for Fabric and NeoForge together</dt><dd>How one mod can work with two programs that load mods. <code>minecraft-multiloader</code></dd></div>
+            <div><dt>Server plugins</dt><dd>Add-ons for Paper servers, which players join without installing anything. <code>minecraft-plugin-dev</code></dd></div>
+          </dl>
+          <h3>For your own server</h3>
+          <dl class="mods">
+            <div><dt>Running a server</dt><dd>Setting up a Minecraft server, backing it up and finding out why it is slow. <code>minecraft-server-admin</code></dd></div>
+            <div><dt>Big building jobs</dt><dd>Changing thousands of blocks at once with the WorldEdit add-on, and undoing it. <code>minecraft-worldedit-ops</code></dd></div>
+            <div><dt>Homes, warps and kits</dt><dd>Settings of EssentialsX, an add-on that gives a server homes, warps, kits and money. <code>minecraft-essentials-ops</code></dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
   </main>
   <footer>
     <p>Content from <a href="https://github.com/gamedev-skills/awesome-gamedev-agent-skills">awesome-gamedev-agent-skills</a> by Abhishek Barali (Apache-2.0), as vendored in Game Studio. Skill descriptions are quoted from each skill's SKILL.md. The 96.85% figure is the pack's own routing test.</p>
+    <p>Minecraft guides from <a href="https://github.com/Jahrome907/minecraft-agent-skills">minecraft-agent-skills</a> by Jahrome907 (MIT), as vendored in Game Studio. Game Studio is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.</p>
   </footer>
 </div>
 <script>

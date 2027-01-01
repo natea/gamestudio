@@ -5,15 +5,18 @@ import { contextFor, findModel, LEAST_CONTEXT } from "./models.ts";
 import type { AgentRun, AgentStatus } from "./runner.ts";
 
 /** OpenCode's own permission rules: edits anywhere but the studio's files, and only the build, playtest and ls commands. */
-export function openCodePermissions() {
+export function openCodePermissions(reads?: string) {
   return {
     $schema: "https://opencode.ai/config.json",
     permission: {
-      edit: { "*": "allow", ...Object.fromEntries(PROTECTED.map((path) => [path, "deny"])) },
+      edit: {
+        "*": "allow",
+        ...Object.fromEntries([...PROTECTED, ...(reads ? [`${reads}/**`] : [])].map((path) => [path, "deny"])),
+      },
       bash: { "*": "deny", "bun run build": "allow", playtest: "allow", "playtest *": "allow", ls: "allow", "ls *": "allow" },
       webfetch: "deny",
       websearch: "deny",
-      external_directory: "deny",
+      external_directory: reads ? { "*": "deny", [`${reads}/**`]: "allow" } : "deny",
       // Code Mode: worktrees, automations, and pictures and videos from paid services.
       execute: "deny",
     },
@@ -76,7 +79,7 @@ export class OpenCodeRunner extends CliRunner {
 
   protected start(options: AgentRun) {
     mkdirSync(this.tools, { recursive: true });
-    writeFileSync(this.config, `${JSON.stringify({ ...openCodePermissions(), ...this.provider() }, null, 2)}\n`);
+    writeFileSync(this.config, `${JSON.stringify({ ...openCodePermissions(options.reads), ...this.provider() }, null, 2)}\n`);
     // OpenCode's background service doesn't read OPENCODE_CONFIG, so without --standalone neither the rules nor the model would count.
     // --auto approves what the rules don't deny, because nobody is there to answer.
     const args = [

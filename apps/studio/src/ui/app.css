@@ -989,3 +989,96 @@ form.inline.dragging {
 .warn-text {
   color: var(--warn);
 }
+button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--go);
+  text-decoration: underline;
+}
+.facts {
+  width: 100%;
+}
+.facts li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 1rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.facts small {
+  color: var(--soft);
+}
+.steps,
+.bullets {
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.steps {
+  list-style: decimal;
+}
+.bullets {
+  list-style: disc;
+}
+.mod-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+.mod-file span {
+  flex: 1 1 14rem;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.game-shots {
+  display: grid;
+  gap: 1rem;
+}
+.game-shots img,
+.guide img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+.game-shots figcaption {
+  color: var(--soft);
+  font-size: 0.87rem;
+  margin-top: 0.3rem;
+}
+.guide {
+  margin-top: 1rem;
+  display: grid;
+  gap: 1.6rem;
+}
+.guide li {
+  display: grid;
+  gap: 0.5rem;
+}
+.guide h3 {
+  margin: 0;
+}
+.example {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+}
+details {
+  border-bottom: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+details[open] {
+  padding-bottom: 0.9rem;
+}
+details > :not(summary) {
+  margin-top: 0.5rem;
+}
+summary {
+  cursor: pointer;
+}

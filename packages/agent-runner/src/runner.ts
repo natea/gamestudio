@@ -19,6 +19,8 @@ export interface AgentEvent {
 export interface AgentRun {
   root: string;
   prompt: string;
+  /** A folder outside the project the agent may read, and never write. */
+  reads?: string;
   /** Continue an earlier conversation. */
   session?: string;
   signal: AbortSignal;

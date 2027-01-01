@@ -1,0 +1,8 @@
+.gradle/
+build/
+run/
+release/
+.studio/
+.claude/
+.agents/
+.cursor/
