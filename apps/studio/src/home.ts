@@ -21,6 +21,10 @@ export interface Settings {
   hostSkipped?: boolean;
   /** Who makes images, sprites and textures. WanGP when missing. The Higgsfield key is in the keychain. */
   pictures?: "higgsfield";
+  /** Who makes sound effects. WanGP when missing. The ElevenLabs key is in the keychain. */
+  sounds?: "elevenlabs";
+  /** Who makes music. WanGP when missing, and while the ElevenLabs plan can't make music. */
+  music?: "elevenlabs";
   repairs: number;
   minutes: number;
   /** Wait for the user to approve each asset, for example when every job costs money. Off by default. */

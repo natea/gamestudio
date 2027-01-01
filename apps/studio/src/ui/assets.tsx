@@ -140,7 +140,17 @@ export function Assets({
   const makeable = open.filter((asset) => makes.includes(asset.type));
   const picked = makeable.filter((asset) => !left.includes(asset.id));
   const chosen = picked.map((asset) => asset.id);
-  const charged = picked.filter((asset) => paid.includes(asset.type)).length;
+  // Sound effects and music are paid for at ElevenLabs, and everything else that is paid for at Higgsfield.
+  const sounds = picked.filter((asset) => paid.includes(asset.type) && asset.type === "sfx").length;
+  const tracks = picked.filter((asset) => paid.includes(asset.type) && asset.type === "music");
+  // Half a minute a track, or less when the asset allows less: what the studio asks every music maker for.
+  const seconds = tracks.reduce((sum, asset) => sum + Math.min(30, asset.limits.maxSeconds ?? 30), 0);
+  const charged = picked.filter((asset) => paid.includes(asset.type)).length - sounds - tracks.length;
+  const eleven = [
+    sounds ? (sounds === 1 ? "1 sound effect" : `${sounds} sound effects`) : "",
+    tracks.length ? `${tracks.length === 1 ? "1 music track" : `${tracks.length} music tracks`} of about ${seconds} seconds` : "",
+  ].filter(Boolean);
+  const missing = [...new Set(open.filter((asset) => !makeable.includes(asset)).map((asset) => KIND[asset.type]!.toLowerCase()))];
   const held = state.assets.filter((asset) => !asset.current && (asset.problem || asset.needs.length)).length;
   const proposed = open.filter((asset) => asset.proposal).length;
   const placeholders = open.length - proposed;
@@ -149,11 +159,16 @@ export function Assets({
         placeholders ? `${placeholders} still ${placeholders === 1 ? "uses" : "use"} a placeholder.` : "",
         proposed ? `${proposed} new ${proposed === 1 ? "version is" : "versions are"} proposed.` : "",
         askFirst ? "Nothing is made until you approve it." : "",
-        makeable.length && makeable.length < open.length ? `Connect WanGP to make the other ${open.length - makeable.length}.` : "",
+        makeable.length && makeable.length < open.length
+          ? `Connect WanGP to make the other ${open.length - makeable.length} (${missing.join(", ")}).`
+          : "",
         charged
           ? price
             ? `Higgsfield charges up to about $${(charged * price).toFixed(3)} for these.`
             : "Higgsfield charges for these."
+          : "",
+        eleven.length
+          ? `ElevenLabs makes ${eleven.join(" and ")}, which ${sounds + tracks.length === 1 ? "costs" : "cost"} credits from your ElevenLabs plan.${tracks.length ? " Music costs far more credits than a sound effect." : ""}`
           : "",
       ]
         .filter(Boolean)
@@ -188,7 +203,7 @@ export function Assets({
             </button>
           ) : (
             <button type="button" onClick={connect}>
-              Connect WanGP or Higgsfield to make them
+              Connect WanGP, Higgsfield or ElevenLabs to make them
             </button>
           ))}
       </header>
@@ -288,6 +303,8 @@ function AssetRow(props: {
   const conditions = [...asset.needs, ...(job?.state === "quarantined" ? (job.findings ?? []) : [])].flatMap((finding) =>
     (finding.conditions ?? []).map((condition) => ({ ...condition, model: finding.modelId! })),
   );
+  // What no confirmation clears, such as a plan that does not allow a game that is sold.
+  const barred = asset.needs.filter((finding) => !finding.conditions?.length);
   const unique = conditions.filter((one, at) => conditions.findIndex((other) => other.model === one.model && other.id === one.id) === at);
   const styled = state.info.style?.asset === asset.id;
   const pictures = ["image", "sprite", "texture"].includes(asset.type);
@@ -331,6 +348,11 @@ function AssetRow(props: {
           {job.state === "quarantined" && <p>The game still uses what it had before.</p>}
         </div>
       )}
+      {barred.map((finding) => (
+        <p key={finding.model} class="note warn" data-test="barred">
+          <Linked text={finding.reason} />
+        </p>
+      ))}
       {unique.length > 0 && (
         <div class="note" data-test="conditions">
           <p>To sell a game with this, confirm that each of these is true:</p>

@@ -11,6 +11,7 @@ Game Studio runs on your computer and opens in your browser. It builds web games
 | [Git](https://git-scm.com) | Saves a version after every change |
 | An internet connection, the first time | Downloads the game engine |
 | WanGP on a computer with a graphics card (optional) | Makes the art and sound. Without it, games use placeholders |
+| An ElevenLabs account (optional) | Makes sound effects without a graphics card, and music on a paid plan, for credits from your plan. The free plan is only for games you never sell |
 
 ## Start it
 
@@ -66,6 +67,39 @@ OpenCode can also use a model on your own server, so building games costs nothin
 4. In Game Studio, open Settings and enter WanGP's address, such as `http://127.0.0.1:7860`.
 
 If WanGP runs on another computer, use HTTPS, an SSH tunnel or a private network such as Tailscale, and set a password in WanGP. Your password is saved in your system's keychain, never in a game.
+
+## Connect ElevenLabs for sound effects
+
+ElevenLabs can make a game's sound effects on its own computers, so they need no graphics card. On a paid plan it can make music as well: see [Music at ElevenLabs](#music-at-elevenlabs). Voices, pictures and 3D models are not made there.
+
+1. Pick a plan at ElevenLabs. A game you sell needs a paid plan. The free plan works only for games set to **Never sell it**: see the free plan rule below.
+2. Make an API key at [elevenlabs.io](https://elevenlabs.io/app/developers/api-keys). If you limit what the key may do, give it access to **Sound Effects** and **User**. You can also give the key a credit limit there, which Game Studio does not have.
+3. In Game Studio, open Settings, paste the key under **ElevenLabs** and choose **Connect**. The studio checks the key without spending credits, then shows your plan and the credits left. The key is saved in your system's keychain, never in a game or a settings file.
+4. **Sound effects are made by** is now set to ElevenLabs. You can set it back to WanGP at any time. **Remove key** deletes the key and sends sound effects back to WanGP.
+
+What to know before you use it:
+
+- **It costs credits.** Every sound effect is paid for from your ElevenLabs plan, and how many credits depends on its length. No sound is made until you approve it on the Assets tab, even when **Ask before making art and sound** is off. Settings shows the credits left, read again after every sound.
+- **A sound is never sent twice by itself.** If the connection breaks while a sound is being made, the studio marks it as failed and says ElevenLabs may have charged for it. Check the credits left, then choose **Make again** if you still want it.
+- **The descriptions of your sounds are sent to ElevenLabs.** Nothing else about the game is.
+- **The free plan is for games you never sell.** ElevenLabs' [terms of use](https://elevenlabs.io/terms-of-use) allow the free plan for non-commercial use only. With a free plan's key, the studio makes sounds only for a game set to **Never sell it** (chosen when you create the game, or on its Release tab), and sends nothing for a game set to **Sell it**. Each sound's record says which plan made it. If you later set the game to **Sell it**, the Release tab lists every free-plan sound, and each must be made again with a paid plan's key. Upgrading the plan does not clear a sound that was made before. ElevenLabs does not say what counts as commercial, so a free game that earns money another way, such as ads, donations or a paid version, may count. That call is yours.
+- **No sound library.** [ElevenLabs' terms](https://elevenlabs.io/creative-terms) allow the sounds inside your game. They do not allow sharing or selling them as standalone files or as a sound pack. This is a summary, not legal advice.
+
+### Music at ElevenLabs
+
+ElevenLabs can make a game's music too, with the same key. It is off until you choose it, because a music track costs far more credits than a sound effect.
+
+1. You need a **paid** ElevenLabs plan. The free plan has no access to music, so the choice does not appear with a free plan's key, and sound effects keep working as before. If you limit what your key may do, give it access to **Music** as well.
+2. In Settings, under **ElevenLabs**, set **Music is made by** to ElevenLabs.
+3. On a game's Assets tab, the line at the top says how many tracks and how many seconds of music ElevenLabs will make. Nothing is made until you approve it.
+
+What to know before you use it:
+
+- **A game that earns money has limits.** [ElevenLabs' music terms](https://elevenlabs.io/music-terms) allow the music in a game that earns nothing. A game that earns money by sales, ads or any other way may use it only while the game has earned under US$500,000 and all your games together earned under US$1,000,000 in your last financial year. For a game set to **Sell it**, the studio asks you to confirm both before a track can be made or released. Above the limits you need ElevenLabs' Enterprise Music plan, and the terms give 60 days to change plan once a game passes them. This is a summary, not legal advice.
+- **Tracks are half a minute long**, or shorter when the asset's longest length is shorter, the same as music from WanGP. They are instrumental and saved as MP3, as ElevenLabs made them.
+- **A loop may not be seamless.** ElevenLabs has no setting for loops, so the studio asks for one in the description and does not edit the ends. Listen to it in the game. If the join is audible, make it again or use your own file.
+- **No music library.** The tracks may not be shared or sold as standalone files.
+- A track is never sent twice by itself, as with sound effects. A long track can take ElevenLabs some minutes.
 
 ## Make a game
 

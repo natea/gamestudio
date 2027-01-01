@@ -1,4 +1,5 @@
 import policy from "../policy/models.json";
+import type { MakerId, RenderProvider } from "./render.ts";
 import { type Asset, type AssetType, type AssetVersion, type Intent, type ModelUse, type ProjectInfo, StudioError } from "./types.ts";
 
 export interface PolicyModel {
@@ -110,11 +111,31 @@ const WANTED: Record<AssetType, string[]> = {
   voice: ["qwen3-tts"],
 };
 
-/** Models a job may request, or the conditions that must be confirmed before it can run at all. */
-export function modelsFor(type: AssetType, project: ProjectInfo, from: Policy = defaultPolicy): { names: string[]; blockedBy: Finding[] } {
+/** What a maker other than WanGP makes a type with. */
+const WANTED_AT: Partial<Record<MakerId, Partial<Record<AssetType, string[]>>>> = {
+  elevenlabs: { sfx: ["elevenlabs-sound-effects-v3"], music: ["elevenlabs-music"] },
+};
+
+/** What a maker makes a type with while the user's plan there allows games that are not sold only. */
+const WANTED_LIMITED: typeof WANTED_AT = {
+  elevenlabs: { sfx: ["elevenlabs-sound-effects-v3-free"] },
+};
+
+/** Who makes a type: a maker's name, or the maker itself, which also knows what the user's plan allows. */
+export type Maker = MakerId | Pick<RenderProvider, "maker" | "limited">;
+
+/** Models a job may request from the maker of this type, or the conditions that must be confirmed before it can run at all. */
+export function modelsFor(
+  type: AssetType,
+  project: ProjectInfo,
+  by?: Maker,
+  from: Policy = defaultPolicy,
+): { names: string[]; blockedBy: Finding[] } {
   const names: string[] = [];
   const blockedBy: Finding[] = [];
-  for (const id of WANTED[type]) {
+  const { maker, limited } = typeof by === "string" ? { maker: by, limited: false } : (by ?? {});
+  const wanted = maker && ((limited && WANTED_LIMITED[maker]?.[type]) || WANTED_AT[maker]?.[type]);
+  for (const id of wanted || WANTED[type]) {
     const model = from.models.find((one) => one.id === id);
     if (!model) throw new StudioError(`The license list has no entry for ${id}.`);
     const findings = evaluateModels([{ role: "generation", model: model.match[0]! }], project, from);

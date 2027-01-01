@@ -1,6 +1,6 @@
-import type { AssetType, ModelUse } from "./types.ts";
+import type { AssetType, Intent, ModelUse } from "./types.ts";
 
-export type MakerId = "wangp" | "higgsfield";
+export type MakerId = "wangp" | "higgsfield" | "elevenlabs";
 
 /** The only door to rendering. Nothing outside a provider knows about WanGP. */
 export interface RenderProvider {
@@ -8,6 +8,8 @@ export interface RenderProvider {
   readonly maker?: MakerId;
   /** Every file costs money, so nothing is made without the user's approval. */
   readonly paid?: boolean;
+  /** As the user's plan stands, what this makes may be used only in games that are not sold. */
+  readonly limited?: boolean;
   health(): Promise<HostHealth>;
   /** Submitting the same id again returns the original job. */
   submit(request: RenderRequest): Promise<RenderJob>;
@@ -28,7 +30,13 @@ export interface HostHealth {
   /** Set when the version has not been tested. */
   warning?: string;
   /** What is left to spend, for makers that charge per file. */
-  balance?: { credits: number; usd: number };
+  balance?: { credits: number; usd?: number };
+  /** The name of the user's plan, for makers that have plans. */
+  plan?: string;
+  /** This plan's files may be used only in games that are not sold. */
+  nonCommercial?: true;
+  /** Whether this plan can make music, for makers where not every plan can. */
+  music?: boolean;
   /** The most one picture costs, for makers that can tell. */
   price?: { usd: number };
 }
@@ -39,10 +47,23 @@ export interface RenderRequest {
   prompt: string;
   instructions: string;
   expect: "image" | "audio" | "3d";
+  /** Whether the game is sold, for makers whose plans differ in what they allow. */
+  intent?: Intent;
   finish?: { cutout?: true; resize?: { longest: number }; audio?: { trim?: boolean; peak_db?: number; format?: string } };
   media?: { name: string; title: string; data: string }[];
   /** For makers that take a model and settings instead of written instructions. */
-  asset?: { type: AssetType; description: string; note?: string; width?: number; height?: number };
+  asset?: {
+    type: AssetType;
+    description: string;
+    purpose?: string;
+    note?: string;
+    width?: number;
+    height?: number;
+    maxSeconds?: number;
+    /** How long a music track is asked to be. */
+    seconds?: number;
+    maxBytes?: number;
+  };
 }
 
 export interface RenderJob {

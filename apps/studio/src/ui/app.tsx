@@ -7,7 +7,7 @@ import { Problem, time, useAction } from "./bits.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
-import { HiggsfieldStatus, HostStatus, Settings } from "./setup.tsx";
+import { ElevenLabsStatus, HiggsfieldStatus, HostStatus, Settings } from "./setup.tsx";
 
 /** Asks for the state again and again, and only passes it on when it changed. */
 function usePolled<T>(path: string | null, every: number) {
@@ -170,6 +170,9 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
               <>
                 {studio.host && !studio.host.health?.ready && <HostStatus state={studio} />}
                 {studio.pictures === "higgsfield" && !studio.higgsfield?.health?.ready && <HiggsfieldStatus state={studio} />}
+                {(studio.sounds === "elevenlabs" || studio.music === "elevenlabs") && !studio.elevenlabs?.health?.ready && (
+                  <ElevenLabsStatus state={studio} />
+                )}
                 <Assets
                   state={state}
                   makes={studio.makes}

@@ -50,7 +50,7 @@ test("pictures are made with a Higgsfield key alone, and only after the user app
   await user.page.evaluate("location.reload()");
   await user.click("A fox in a forest");
   await user.click("Assets");
-  await user.see("Connect WanGP to make the other 1. Higgsfield charges up to about $0.010 for these.");
+  await user.see("Connect WanGP to make the other 1 (music). Higgsfield charges up to about $0.010 for these.");
   await user.click("Make 1 asset");
   await user.until("the picture", `document.querySelector('[data-asset=hero] figure img')`, 40);
   expect(loadManifest(project.root).assets.find((one) => one.id === "hero")).toMatchObject({
