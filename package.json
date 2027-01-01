@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "studio": "bun apps/studio/src/main.ts",
+    "studio:dev": "GAMESTUDIO_HOME=\"$HOME/.gamestudio-dev\" GAMESTUDIO_GAMES=\"$HOME/Games-dev\" bun apps/studio/src/main.ts --port 4787 --label Development",
     "test": "bun test packages apps scripts",
     "test:bridge": "cd plugins && python3 -m unittest studio_bridge.tests.test_jobs",
     "typecheck": "tsc --noEmit",

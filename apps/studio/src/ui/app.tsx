@@ -39,6 +39,10 @@ function usePolled<T>(path: string | null, every: number) {
 
 const TABS = ["Play", "Assets", "History", "Release"] as const;
 
+/** Set with `--label`, so a studio for development can't be mistaken for the one with the real games. */
+const LABEL = document.body.dataset.label ?? "";
+const Label = () => (LABEL ? <strong data-test="label">{LABEL}</strong> : null);
+
 function App() {
   const studio = usePolled<StudioState>("state", 3000);
   const [id, setId] = useState<string | null>(sessionStorage.getItem("project"));
@@ -49,7 +53,17 @@ function App() {
     setId(next);
   };
   const { state } = studio;
-  if (!state) return <main class="home">{studio.error ? <Locked error={studio.error} /> : <p>Opening…</p>}</main>;
+  if (!state)
+    return (
+      <>
+        {LABEL && (
+          <nav class="top labelled">
+            <Label />
+          </nav>
+        )}
+        <main class="home">{studio.error ? <Locked error={studio.error} /> : <p>Opening…</p>}</main>
+      </>
+    );
   // The one that makes the pictures, which is what most games wait for.
   const maker =
     state.pictures === "higgsfield"
@@ -59,7 +73,7 @@ function App() {
         : { name: state.host ? "WanGP" : "", health: state.host?.health };
   return (
     <>
-      <nav class="top">
+      <nav class={LABEL ? "top labelled" : "top"}>
         {id ? (
           <button type="button" class="quiet" onClick={() => open(null)}>
             ← All games
@@ -67,6 +81,7 @@ function App() {
         ) : (
           <strong>Game Studio</strong>
         )}
+        <Label />
         <span class="space" />
         <button type="button" class="quiet" onClick={() => setSettings(true)} data-test="settings">
           <i class={`dot ${maker.health?.ready ? "on" : ""}`} />

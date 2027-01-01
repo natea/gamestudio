@@ -1,0 +1,32 @@
+# The production studio, as a systemd user service. scripts/install-service.sh installs it, and writes the file with
+# this computer's own values: GAMESTUDIO_SHARE (its Tailscale name) and CHROME_PATH (the browser for playtests).
+# With lingering on, it starts at boot with nobody logged in. Logs: journalctl --user -u game-studio
+[Unit]
+Description=Game Studio
+# Keep trying for as long as it takes, for example while Tailscale is down.
+StartLimitIntervalSec=0
+
+[Service]
+Environment=GAMESTUDIO_HOME=%h/.gamestudio
+Environment=GAMESTUDIO_SECRETS=file
+Environment=PATH=%h/.local/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/game-studio.env
+# The studio can only listen on the Tailscale address once this computer has it.
+ExecStartPre=/bin/sh -c 'for i in $$(seq 60); do at=$$(getent ahostsv4 "$$GAMESTUDIO_SHARE" | head -n 1 | cut -d " " -f 1); [ -n "$$at" ] && ip -4 -o addr show | grep -qF " $$at/" && exit 0; sleep 1; done; echo "Tailscale has no address here yet." >&2; exit 1'
+ExecStart=%h/game-studio/current/game-studio --port 4777 --no-open --share ${GAMESTUDIO_SHARE}
+Restart=always
+RestartSec=5
+TimeoutStartSec=90
+# A stop is immediate, and undoes a change in progress. scripts/deploy.ts waits for the studio to be idle first.
+TimeoutStopSec=20
+UMask=0077
+# Builds and playtests stay clear of the render host's memory, and give way to it on the CPU.
+MemoryHigh=24G
+MemoryMax=32G
+CPUWeight=50
+Nice=5
+# A build that takes too much memory ends alone, without the studio.
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

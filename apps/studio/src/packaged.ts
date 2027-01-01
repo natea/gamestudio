@@ -2,10 +2,11 @@
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import info from "../package.json";
+import { packagedBuild } from "./build.ts";
 import pack from "./pack.gen.bin" with { type: "file" };
 import { start } from "./start.ts";
 
-await start(info.version, [process.execPath], async (home) => {
+await start(packagedBuild(info.version, process.execPath), [process.execPath], async (home) => {
   const data = await Bun.file(pack).bytes();
   const folder = join(home.folder, "resources", Bun.hash(data).toString(36));
   if (!existsSync(folder)) {

@@ -2,7 +2,8 @@ import { parseArgs } from "node:util";
 import { buildGame, makeRunner } from "@studio/agent-runner";
 import type { Resources } from "@studio/core";
 import { playtestCommand, shareOn } from "@studio/playtest";
-import { Home } from "./home.ts";
+import type { Build } from "./build.ts";
+import { chooseSecrets, Home } from "./home.ts";
 import { serveStudio } from "./server.ts";
 import { Studio } from "./studio.ts";
 
@@ -12,25 +13,28 @@ const HELP = `Game Studio
   --port <number>           Use a fixed port
   --no-open                 Do not open a browser
   --share <name>            Also let your other Tailscale computers in, at this computer's Tailscale name
+  --label <text>            Show a label on every screen, such as Development
   --version                 Show the version
 
-Settings are kept in ~/.gamestudio, or in GAMESTUDIO_HOME when that is set.`;
+Settings are kept in ~/.gamestudio, or in GAMESTUDIO_HOME when that is set. GAMESTUDIO_GAMES chooses the games folder.
+GAMESTUDIO_SECRETS=file keeps passwords and keys in a file there, for a computer with no keychain.`;
 
 /** `command` is how to start this same program again. `resources` is only unpacked when the studio really starts. */
-export async function start(version: string, command: string[], resources: (home: Home) => Promise<Resources & { ui: string }>) {
+export async function start(build: Build, command: string[], resources: (home: Home) => Promise<Resources & { ui: string }>) {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
       port: { type: "string" },
       "no-open": { type: "boolean" },
       share: { type: "string" },
+      label: { type: "string" },
       version: { type: "boolean" },
       help: { type: "boolean" },
       playtest: { type: "string" },
     },
   });
   if (values.help) return console.log(HELP);
-  if (values.version) return console.log(version);
+  if (values.version) return console.log(build.commit ? `${build.version} (${build.commit.slice(0, 7)})` : build.version);
   if (values.playtest) process.exit(await playtestCommand(values.playtest, (root) => buildGame(root)));
 
   const share = values.share
@@ -42,9 +46,16 @@ export async function start(version: string, command: string[], resources: (home
   const home = new Home();
   const { ui, ...files } = await resources(home);
   const tools = home.tools(command);
-  const studio = new Studio({ home, resources: files, share, runner: (id, model) => makeRunner(id, { tools, model }) });
+  const studio = new Studio({
+    home,
+    resources: files,
+    share,
+    build,
+    ...(await chooseSecrets(home.folder)),
+    runner: (id, model) => makeRunner(id, { tools, model }),
+  });
   await studio.start();
-  const server = serveStudio(studio, ui, { port: Number(values.port ?? 0), share, token: home.linkKey() });
+  const server = serveStudio(studio, ui, { port: Number(values.port ?? 0), share, token: home.linkKey(), label: values.label?.trim() });
   console.log(`Game Studio is running. Open this link, and keep it to yourself:\n\n  ${server.url}\n\nPress Ctrl+C to stop.`);
   if (server.shared)
     console.log(

@@ -63,12 +63,15 @@ export function GamePage({
   target,
   setTarget,
   signedIn,
+  canOpen,
   refresh,
 }: {
   state: ProjectState;
   target: string;
   setTarget: (target: string) => void;
   signedIn: boolean;
+  /** Whether the studio's computer can show the itch.io window. */
+  canOpen: boolean;
   refresh: () => void;
 }) {
   const { page } = state;
@@ -278,57 +281,69 @@ export function GamePage({
         </ul>
       )}
       <h4>Update the page on itch.io</h4>
-      <p>
-        A separate browser window opens on itch.io. The first time, sign in there yourself. The studio never sees your password. Price,
-        visibility and publishing stay as they are.
-      </p>
-      <label>
-        itch.io project
-        <input
-          name="page-target"
-          value={target}
-          placeholder="username/game"
-          onInput={(event) => setTarget(event.currentTarget.value.trim())}
-        />
-      </label>
-      {written && !dirty && page.problems.length > 0 && (
-        <ul class="note warn" data-test="page-problems">
-          {page.problems.map((problem) => (
-            <li key={problem}>{problem}</li>
-          ))}
-        </ul>
-      )}
-      {!page.compared && (
-        <div class="row">
-          <button
-            type="button"
-            class="main"
-            disabled={stopped || !target || (!dirty && page.problems.length > 0)}
-            onClick={() =>
-              run(async () => {
-                if (dirty) await store();
-                await post(`${base}/compare`, { target });
-                refresh();
-              })
-            }
-          >
-            Update the page…
-          </button>
-          {signedIn && (
-            <button
-              type="button"
-              class="quiet"
-              disabled={stopped}
-              onClick={() =>
-                run(async () => {
-                  await post("itch/sign-out");
-                  refresh();
-                })
-              }
-            >
-              Sign out of itch.io
-            </button>
+      {canOpen ? (
+        <>
+          <p>
+            A separate browser window opens on itch.io. The first time, sign in there yourself. The studio never sees your password. Price,
+            visibility and publishing stay as they are.
+          </p>
+          <label>
+            itch.io project
+            <input
+              name="page-target"
+              value={target}
+              placeholder="username/game"
+              onInput={(event) => setTarget(event.currentTarget.value.trim())}
+            />
+          </label>
+          {written && !dirty && page.problems.length > 0 && (
+            <ul class="note warn" data-test="page-problems">
+              {page.problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
           )}
+          {!page.compared && (
+            <div class="row">
+              <button
+                type="button"
+                class="main"
+                disabled={stopped || !target || (!dirty && page.problems.length > 0)}
+                onClick={() =>
+                  run(async () => {
+                    if (dirty) await store();
+                    await post(`${base}/compare`, { target });
+                    refresh();
+                  })
+                }
+              >
+                Update the page…
+              </button>
+              {signedIn && (
+                <button
+                  type="button"
+                  class="quiet"
+                  disabled={stopped}
+                  onClick={() =>
+                    run(async () => {
+                      await post("itch/sign-out");
+                      refresh();
+                    })
+                  }
+                >
+                  Sign out of itch.io
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <div class="stack" data-test="no-window">
+          <p class="note">
+            The studio runs on a computer without a screen, so it can't open itch.io to fill in the page. Fill it in from your own computer
+            instead, with the text and pictures below.
+          </p>
+          <ByHand page={page} open={() => post(`${base}/by-hand`)} />
         </div>
       )}
       {state.work?.kind === "page" && (
