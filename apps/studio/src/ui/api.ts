@@ -2,7 +2,8 @@ import type { OpenProject } from "../project.ts";
 import type { Studio } from "../studio.ts";
 
 export type ProjectState = Awaited<ReturnType<OpenProject["state"]>>;
-export type StudioState = ReturnType<Studio["state"]>;
+/** `secure` is the studio's HTTPS address, when it has one. */
+export type StudioState = ReturnType<Studio["state"]> & { secure: string | null };
 export type AssetState = ProjectState["assets"][number];
 
 // The token arrives after the # of the studio's link, so it is never sent in an address.
@@ -14,6 +15,9 @@ if (fromLink) {
 // Kept in this browser, so a bookmark of the bare address works too.
 const token = localStorage.getItem("token") ?? "";
 const headers = { "x-studio-token": token };
+
+/** The same studio at its secure address, which needs the key again: a browser keeps it for each address. */
+export const secureLink = (address: string) => `${address}#${token}`;
 
 /** Takes the key from a studio link and starts the page again with it. */
 export function openLink(link: string) {
@@ -41,6 +45,7 @@ export const get = async <T>(path: string) => answer<T>(await reach(path));
 export const post = async <T = object>(path: string, body: object = {}) =>
   answer<T>(await reach(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
 export const upload = async (path: string, file: File) => answer(await reach(path, { method: "POST", body: file }));
+export const speech = async (recording: Blob) => answer<{ text: string }>(await reach("speech", { method: "POST", body: recording }));
 
 /** Files need the token too, so they are fetched and shown from memory. */
 export async function fileUrl(path: string, type: string): Promise<string> {

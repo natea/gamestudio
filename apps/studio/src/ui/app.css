@@ -419,6 +419,16 @@ input[type="checkbox"] {
 .row.send {
   justify-content: space-between;
 }
+.row.send .main {
+  margin-left: auto;
+}
+.speak {
+  font-variant-numeric: tabular-nums;
+}
+.speak.listening {
+  border-color: var(--bad);
+  color: var(--bad);
+}
 .messages .user {
   align-self: flex-end;
   max-width: 88%;

@@ -24,6 +24,10 @@ export interface Settings {
   pictures?: "higgsfield" | "higgsfield-plan";
   /** Set when the user connected the Higgsfield CLI's own sign-in. The sign-in itself stays with the CLI. */
   higgsfieldPlan?: { model: string };
+  /** Who makes sound effects. WanGP when missing. The ElevenLabs key is in the keychain. */
+  sounds?: "elevenlabs";
+  /** Who makes music. WanGP when missing, and while the ElevenLabs plan can't make music. */
+  music?: "elevenlabs";
   repairs: number;
   minutes: number;
   /** Wait for the user to approve each asset, for example when every job costs money. Off by default. */

@@ -245,7 +245,7 @@ export function PlanStatus({ state }: { state: StudioState }) {
   if (!plan) return <p class="note">Not connected.</p>;
   const { health } = plan;
   if (!health) return <p class="note">Checking Higgsfield…</p>;
-  const left = health.balance ? ` You have ${health.balance.credits} credits left, about $${health.balance.usd.toFixed(2)}.` : "";
+  const left = health.balance ? ` You have ${health.balance.credits} credits left, about $${(health.balance.usd ?? 0).toFixed(2)}.` : "";
   return (
     <div class={`note ${health.ready ? "good" : "warn"}`} data-test="plan-status">
       {health.ready
@@ -265,6 +265,139 @@ export function HiggsfieldStatus({ state }: { state: StudioState }) {
       {health.ready
         ? `Higgsfield accepts your key.${health.price ? ` A picture costs up to about $${health.price.usd.toFixed(3)}.` : ""} It does not tell the studio your balance.`
         : `Higgsfield is not ready. ${health.reason}`}
+      {note && <p>{note}</p>}
+    </div>
+  );
+}
+
+/** Making sound effects with the user's own ElevenLabs API key. */
+export function ElevenLabsForm({ state, refresh }: { state: StudioState; refresh: () => void }) {
+  const { elevenlabs } = state;
+  const { busy, error, run } = useAction();
+  const [key, setKey] = useState("");
+  const send = (path: string, body: object = {}) =>
+    void run(async () => {
+      await post(path, body);
+      setKey("");
+      refresh();
+    });
+  return (
+    <form
+      class="stack"
+      data-test="elevenlabs"
+      onSubmit={(event) => {
+        event.preventDefault();
+        send("elevenlabs", { key });
+      }}
+    >
+      <p>
+        ElevenLabs makes sound effects, and music on a paid plan, on its own computers, so you need no graphics card for them. Voices and 3D
+        models still need WanGP.
+      </p>
+      <ul>
+        <li>The descriptions of your sounds and music are sent to ElevenLabs.</li>
+        <li>Each sound or track costs credits from your own ElevenLabs plan, and none is made until you approve it.</li>
+        <li>
+          The sounds may be used only inside a game, not shared as standalone files or as a sound library. A game you sell needs a paid
+          ElevenLabs plan. The free plan is only for games set to "Never sell it".
+        </li>
+        <li>
+          Music needs a paid ElevenLabs plan. Tracks may be used only inside a game, not shared as standalone tracks or as a music library.
+          A game that earns money may use them only while the game has earned under US$500,000 and all your games together under
+          US$1,000,000 a year. Above that, it needs ElevenLabs' Enterprise Music plan.
+        </li>
+      </ul>
+      <ElevenLabsStatus state={state} />
+      {elevenlabs?.health?.ready && (
+        <label>
+          Sound effects are made by
+          <select
+            value={state.sounds}
+            disabled={busy}
+            onChange={(event) => send("sounds", { maker: event.currentTarget.value })}
+            data-test="sounds"
+          >
+            <option value="elevenlabs">ElevenLabs</option>
+            <option value="wangp">WanGP</option>
+          </select>
+        </label>
+      )}
+      {elevenlabs?.health?.ready &&
+        (elevenlabs.health.music ? (
+          <label>
+            Music is made by
+            <select
+              value={state.music}
+              disabled={busy}
+              onChange={(event) => send("music", { maker: event.currentTarget.value })}
+              data-test="music"
+            >
+              <option value="wangp">WanGP</option>
+              <option value="elevenlabs">ElevenLabs</option>
+            </select>
+          </label>
+        ) : (
+          <p class="note" data-test="music-needs">
+            Music can't be made at ElevenLabs with this key: it needs a paid plan. Music stays with WanGP.
+          </p>
+        ))}
+      <label>
+        API key
+        <input
+          type="password"
+          autocomplete="off"
+          value={key}
+          placeholder={elevenlabs ? "Leave empty to keep the saved one" : "Paste the key here"}
+          required={!elevenlabs}
+          onInput={(event) => setKey(event.currentTarget.value)}
+          data-test="elevenlabs-key"
+        />
+      </label>
+      <p class="note">
+        Make a key at{" "}
+        <a href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noreferrer">
+          elevenlabs.io
+        </a>
+        . If you limit what the key may do, turn on Restrict Key and give it access to Sound Effects and User. Checking the key spends no
+        credits. It is kept in this computer's keychain. See{" "}
+        <a href="https://elevenlabs.io/creative-terms" target="_blank" rel="noreferrer">
+          ElevenLabs' terms for sound effects
+        </a>{" "}
+        and{" "}
+        <a href="https://elevenlabs.io/music-terms" target="_blank" rel="noreferrer">
+          for music
+        </a>
+        .
+      </p>
+      <Problem text={error} />
+      <div class="row">
+        <button type="submit" class="main" disabled={busy} data-test="elevenlabs-save">
+          {busy ? "Checking…" : elevenlabs ? "Save and check" : "Connect"}
+        </button>
+        {elevenlabs && (
+          <button type="button" disabled={busy} onClick={() => send("elevenlabs/remove")}>
+            Remove key
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function ElevenLabsStatus({ state }: { state: StudioState }) {
+  const { elevenlabs } = state;
+  if (!elevenlabs) return <p class="note">Not connected. Add your API key.</p>;
+  const { health, note } = elevenlabs;
+  if (!health) return <p class="note">Checking ElevenLabs…</p>;
+  // A plan in the answer means ElevenLabs took the key, whatever else is wrong.
+  const plan = health.plan !== undefined && `Plan: ${health.plan}. ${(health.balance?.credits ?? 0).toLocaleString("en-US")} credits left.`;
+  return (
+    <div class={`note ${health.ready ? "good" : "warn"}`} data-test="elevenlabs-status">
+      {health.ready
+        ? `ElevenLabs accepts your key. ${plan}${health.nonCommercial ? ' The free plan allows non-commercial use only, so sounds are made only for games set to "Never sell it". A game you sell needs a paid plan.' : ""}`
+        : plan
+          ? `ElevenLabs accepts your key, but can't make sounds for a game yet. ${health.reason} ${plan}`
+          : `ElevenLabs is not ready. ${health.reason}`}
       {note && <p>{note}</p>}
     </div>
   );
@@ -492,13 +625,18 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
         <h3>Higgsfield</h3>
         <p>
           Higgsfield makes pictures, sprites and textures on its own computers, so you need no graphics card. Each one costs money, and
-          nothing is made until you approve it. Sounds and 3D models still need WanGP.
+          nothing is made until you approve it. Sounds and 3D models still need WanGP, except sound effects and music once you connect
+          ElevenLabs below.
         </p>
         <PicturesChoice state={state} refresh={refresh} />
         <h4>With your plan</h4>
         <HiggsfieldPlanForm state={state} refresh={refresh} />
         <h4>With an API key</h4>
         <HiggsfieldForm state={state} refresh={refresh} />
+      </section>
+      <section>
+        <h3>ElevenLabs</h3>
+        <ElevenLabsForm state={state} refresh={refresh} />
       </section>
       <section class="stack">
         <h3>Effort for each request</h3>
@@ -551,8 +689,8 @@ export function Settings({ state, refresh, close }: { state: StudioState; refres
           <a href="https://github.com/deepbeepmeep/Wan2GP/blob/main/LICENSE.txt" target="_blank" rel="noreferrer">
             WanGP's own license
           </a>
-          . WanGP is a separate project. Its author did not make or endorse Game Studio. Game Studio never charges for rendering.
-          Higgsfield, if you connect it, charges your own account.
+          . WanGP is a separate project. Its author did not make or endorse Game Studio. Game Studio never charges for rendering. Higgsfield
+          and ElevenLabs, if you connect them, charge your own accounts.
         </p>
         <p>
           Game-building guides come from{" "}

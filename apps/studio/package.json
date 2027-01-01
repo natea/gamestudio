@@ -7,6 +7,7 @@
     "@studio/agent-runner": "workspace:*",
     "@studio/itch-page": "workspace:*",
     "@studio/playtest": "workspace:*",
+    "@studio/render-elevenlabs": "workspace:*",
     "@studio/render-higgsfield": "workspace:*",
     "@studio/render-wangp": "workspace:*",
     "preact": "^11.3.0",

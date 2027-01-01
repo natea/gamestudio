@@ -1,4 +1,4 @@
-import { modelsFor } from "./policy.ts";
+import { type Maker, modelsFor } from "./policy.ts";
 import type { RenderRequest } from "./render.ts";
 import { type Asset, type AssetType, type ProjectInfo, StudioError } from "./types.ts";
 
@@ -36,6 +36,8 @@ const PLAIN = 'For the picture, use gen_image with the template "Z Image Turbo".
 const STYLED =
   'For the picture, use edit_image with the template "Qwen Edit 2511 lighx2v 4 steps" and the attached pictures as its input pictures. If it fails, stop and say why. Never use a FLUX model.';
 
+/** How long a music track is asked to be: half a minute, or less when the asset allows less. */
+export const musicSeconds = (asset: Pick<Asset, "limits">) => Math.min(30, asset.limits.maxSeconds ?? 30);
 const seconds = (asset: Asset, usual: number) => Math.min(usual, asset.limits.maxSeconds ?? usual);
 
 const FINISH: Record<AssetType, (asset: Asset) => RenderRequest["finish"]> = {
@@ -73,10 +75,11 @@ export function buildRequest(
   note?: string,
   style?: StyleReference,
   references: StyleReference[] = [],
+  maker?: Maker,
 ): RenderRequest {
   const no = unsupported(asset);
   if (no) throw new StudioError(no);
-  const { names, blockedBy } = modelsFor(asset.type, project);
+  const { names, blockedBy } = modelsFor(asset.type, project, maker);
   if (!names.length) throw new StudioError(blockedBy[0]!.reason);
   const visual = VISUAL.includes(asset.type);
   // Only pictures can be references, and only for pictures.
@@ -107,6 +110,7 @@ export function buildRequest(
     prompt: lines.filter(Boolean).join("\n"),
     instructions: instructions.filter(Boolean).join("\n"),
     expect: EXPECT[asset.type],
+    intent: project.intent,
     finish: FINISH[asset.type](asset),
     media: [
       ...(style && visual ? [{ name: style.name, title: "style reference", data: Buffer.from(style.data).toString("base64") }] : []),
@@ -115,9 +119,13 @@ export function buildRequest(
     asset: {
       type: asset.type,
       description: asset.description,
+      purpose: asset.purpose,
       note,
       width: asset.limits.maxWidth,
       height: asset.limits.maxHeight,
+      maxSeconds: asset.limits.maxSeconds,
+      seconds: asset.type === "music" ? musicSeconds(asset) : undefined,
+      maxBytes: asset.limits.maxBytes,
     },
   };
 }

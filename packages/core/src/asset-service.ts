@@ -15,6 +15,12 @@ import { type AssetType, type ModelUse, StudioError } from "./types.ts";
  */
 export type JobState = "queued" | "running" | "disconnected" | "ready" | "failed" | "rejected" | "quarantined" | "cancelled";
 const ACTIVE: JobState[] = ["queued", "running", "disconnected"];
+const NOT_CONNECTED: Record<MakerId, string> = {
+  wangp: "No WanGP computer is connected.",
+  higgsfield: "Higgsfield is not connected",
+  "higgsfield-plan": "Higgsfield is not connected",
+  elevenlabs: "ElevenLabs is not connected",
+};
 
 export interface JobRecord {
   id: string;
@@ -101,7 +107,7 @@ export class AssetService {
         models: [],
         seen: 0,
       };
-      const built = buildRequest(job.id, asset, openProject(this.root), job.note, this.style(), references);
+      const built = buildRequest(job.id, asset, openProject(this.root), job.note, this.style(), references, provider);
       this.request.set(job.id, built);
       // The exact request is kept, so sending it again after a restart can't differ.
       writeJson(this.requestPath(job.id), built);
@@ -164,7 +170,7 @@ export class AssetService {
   private async step(job: JobRecord, bring: boolean): Promise<boolean> {
     const maker = job.maker ?? "wangp";
     const provider = this.provider(job.type, maker);
-    if (!provider) return this.disconnect(job, maker === "higgsfield" ? "Higgsfield is not connected" : "No WanGP computer is connected.");
+    if (!provider) return this.disconnect(job, NOT_CONNECTED[maker]);
     try {
       if (job.cancelling) {
         const cancelled = await provider.cancel(job.id);

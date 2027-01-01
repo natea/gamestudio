@@ -1,11 +1,14 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
+import type { Certificate, Pem } from "./certificate.ts";
 
 /** One more address of this computer to answer on, and the name people type for it. */
 export interface Share {
   name: string;
   address: string;
+  /** With this, the address is also answered over HTTPS, on another port. */
+  certificate?: Certificate;
 }
 
 /** Tailscale's own range. It encrypts everything between its computers, so plain HTTP is safe there and nowhere else. */
@@ -31,16 +34,23 @@ export async function shareOn(name: string): Promise<Share> {
 
 /**
  * Answer on this computer only, and on the shared address when there is one, both on the same port.
+ * HTTPS gets a port of its own, as soon as there is a certificate: `securePort`, or a free one.
  * Any other name for the address means a web page is trying to get in through its own domain, so it is refused.
  */
 export function listen(
   fetch: (request: Request) => Response | Promise<Response>,
-  { port = 0, share, ...options }: { port?: number; share?: Share; maxRequestBodySize?: number; idleTimeout?: number } = {},
+  {
+    port = 0,
+    securePort = 0,
+    share,
+    ...options
+  }: { port?: number; securePort?: number; share?: Share; maxRequestBodySize?: number; idleTimeout?: number } = {},
 ) {
   const names = ["127.0.0.1", "localhost", ...(share ? [share.name, share.address] : [])];
-  const serve = (hostname: string, port: number) =>
+  const serve = (hostname: string, port: number, tls?: Pem) =>
     Bun.serve({
       ...options,
+      tls,
       hostname,
       port,
       fetch(request, server) {
@@ -53,9 +63,26 @@ export function listen(
     const first = serve("127.0.0.1", port);
     try {
       const second = share && serve(share.address, first.port!);
+      let secure: ReturnType<typeof serve> | null = null;
+      const unwatch = share?.certificate?.watch((pem) => {
+        // A renewed certificate keeps the port, so open pages go on.
+        const same = secure?.port ?? securePort;
+        void secure?.stop(true);
+        secure = null;
+        try {
+          secure = serve(share.address, same, pem);
+        } catch (error) {
+          console.error(`The secure address could not be opened on port ${same}.`, error);
+        }
+      });
       return {
         port: first.port!,
+        get securePort() {
+          return secure?.port ?? null;
+        },
         stop() {
+          unwatch?.();
+          void secure?.stop(true);
           void first.stop(true);
           void second?.stop(true);
         },
