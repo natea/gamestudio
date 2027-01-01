@@ -30,6 +30,8 @@ Choose **Make the game**. The coding agent builds the first version, plays it in
 
 The Play tab runs the newest version. Click the game before you use the keyboard. **Restart** starts it over, and **Full screen** fills the screen.
 
+When new art, sound or a change is ready, the game reloads with it. To keep playing instead, untick **Load new versions automatically** under the game. A new version then waits until you choose **Load it now** or **Restart**. The choice is remembered in your browser.
+
 Type a change in **What should change?** and choose **Send**. One clear change at a time works best, such as "make the owl slower in the first ten seconds" or "the fox looks washed out in the light, keep it orange". The answer on the left says what changed and how it was checked. You can write the next change while one is being made.
 
 To show what you mean, add files to the message: paste a screenshot into the box, drop files anywhere on the conversation, or choose **Attach**. Up to 10 files of at most 25 MB each go with one message. Pictures show as thumbnails, sounds as players, and anything else as a download. Claude Code can open each file. Attached files stay in the game's `.studio` folder, so they are never part of a release.
