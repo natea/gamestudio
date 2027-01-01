@@ -34,17 +34,24 @@ const PLURAL: Record<string, string> = {
 const SOUND = ["music", "sfx", "voice"];
 const ACTIVE = ["queued", "running", "disconnected"];
 
-/**
- * What still needs the user or the graphics card comes first: assets being made, then those waiting to be made,
- * then those that need attention, then the ones already in the game. The game's own order is kept within each group.
- */
-function inOrder(assets: AssetState[]): AssetState[] {
-  const rank = (asset: AssetState) =>
-    ACTIVE.includes(asset.job?.state ?? "") ? 0 : asset.proposal ? 1 : asset.current ? 3 : asset.problem || asset.needs.length ? 2 : 1;
-  return assets
-    .map((asset, at) => ({ asset, at }))
-    .sort((a, b) => rank(a.asset) - rank(b.asset) || a.at - b.at)
-    .map(({ asset }) => asset);
+/** Where an asset stands, in the order the list shows it: what still needs the user or the graphics card comes first. */
+const GROUPS = [
+  { id: "making", title: "Being made now" },
+  { id: "todo", title: "Not in the game yet" },
+  { id: "attention", title: "Needs your attention" },
+  { id: "done", title: "In the game" },
+] as const;
+type Group = (typeof GROUPS)[number]["id"];
+function groupOf(asset: AssetState): Group {
+  if (ACTIVE.includes(asset.job?.state ?? "")) return "making";
+  if (asset.proposal) return "todo";
+  if (asset.current) return "done";
+  return asset.problem || asset.needs.length ? "attention" : "todo";
+}
+/** The words on an asset's own label. An asset that was made but is not used says so, since the game still shows its placeholder. */
+function standing(asset: AssetState): { text: string; tone: "done" | "todo" } {
+  if (asset.current) return { text: asset.proposal ? "In the game, new version proposed" : "In the game", tone: "done" };
+  return { text: asset.versions.length ? "Made, not used yet" : "Not made yet", tone: "todo" };
 }
 const STATE: Record<string, string> = {
   queued: "Queued",
@@ -227,6 +234,7 @@ export function Assets({
     : held
       ? `${held} ${held === 1 ? "needs" : "need"} your attention below.`
       : "Nothing is waiting for your approval.";
+  const made = state.assets.filter((asset) => asset.current).length;
   const toggle = (id: string) => setLeft(left.includes(id) ? left.filter((one) => one !== id) : [...left, id]);
   if (!state.assets.length) return <p class="blank">The assets this game needs are listed here once its first version is ready.</p>;
   return (
@@ -234,7 +242,12 @@ export function Assets({
       <header class="bar">
         <div>
           <h2>Assets</h2>
-          <p>{summary}</p>
+          <p>
+            <strong data-test="made">
+              {made} of {state.assets.length} {made === 1 ? "is" : "are"} in the game.
+            </strong>{" "}
+            {summary}
+          </p>
         </div>
         {open.length > 0 &&
           (makeable.length ? (
@@ -272,17 +285,28 @@ export function Assets({
         </fieldset>
       )}
       <ul>
-        {inOrder(shown).map((asset) => (
-          <AssetRow
-            key={asset.id}
-            asset={asset}
-            state={state}
-            hostReady={makes.includes(asset.type)}
-            refresh={refresh}
-            chosen={makeable.includes(asset) ? chosen.includes(asset.id) : null}
-            toggle={() => toggle(asset.id)}
-          />
-        ))}
+        {GROUPS.map(({ id, title }) => {
+          const rows = shown.filter((asset) => groupOf(asset) === id);
+          if (!rows.length) return null;
+          return [
+            <li key={id} class={`group ${id}`} data-group={id}>
+              <h3>
+                {title} <small>{rows.length}</small>
+              </h3>
+            </li>,
+            ...rows.map((asset) => (
+              <AssetRow
+                key={asset.id}
+                asset={asset}
+                state={state}
+                hostReady={makes.includes(asset.type)}
+                refresh={refresh}
+                chosen={makeable.includes(asset) ? chosen.includes(asset.id) : null}
+                toggle={() => toggle(asset.id)}
+              />
+            )),
+          ];
+        })}
       </ul>
       {state.cost.rows.length > 0 && (
         <section class="cost" data-test="cost">
@@ -369,10 +393,19 @@ function AssetRow(props: {
   const unique = conditions.filter((one, at) => conditions.findIndex((other) => other.model === one.model && other.id === one.id) === at);
   const styled = state.info.style?.asset === asset.id;
   const pictures = ["image", "sprite", "texture"].includes(asset.type);
+  const stands = standing(asset);
   return (
     <li class="asset" data-asset={asset.id}>
       <header>
-        {chosen !== null && <input type="checkbox" checked={chosen} onChange={toggle} aria-label={`Make ${asset.id}`} />}
+        {chosen !== null && (
+          <input
+            type="checkbox"
+            checked={chosen}
+            onChange={toggle}
+            aria-label={`Make ${asset.id}`}
+            title="Make this one with the button above"
+          />
+        )}
         <div>
           <h3>
             {asset.id} <small>{KIND[asset.type]}</small>
@@ -380,6 +413,11 @@ function AssetRow(props: {
           <p>{asset.description}</p>
           <p class="purpose">{asset.purpose}</p>
         </div>
+        {!active && (
+          <span class={`tag ${stands.tone}`} data-test="standing">
+            {stands.text}
+          </span>
+        )}
         {job && job.state !== "ready" && (
           <span class={`tag ${job.state}`}>{job.finished && job.state === "running" ? "Made, not added yet" : STATE[job.state]}</span>
         )}

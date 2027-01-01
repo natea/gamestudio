@@ -154,12 +154,25 @@ test("assets are approved, followed, compared, redone, held back and released", 
   expect(provider.submits).toBe(0);
   const conditions = `document.querySelectorAll('[data-asset=jump] [data-test=conditions] button').length`;
   expect(await user.page.evaluate<number>(conditions)).toBe(2);
+  // Each asset says where it stands, under a heading for its group, and the top line counts what is in the game.
+  const label = (id: string) => `document.querySelector('[data-asset=${id}] [data-test=standing]')?.textContent.trim()`;
+  expect(await user.page.evaluate<string>(label("hero"))).toBe("Not made yet");
+  expect(await user.page.evaluate<string>(`document.querySelector('[data-group=todo] h3').textContent.trim()`)).toBe(
+    "Not in the game yet 2",
+  );
+  expect(await user.page.evaluate<string>(`document.querySelector('[data-group=attention] h3').textContent.trim()`)).toBe(
+    "Needs your attention 1",
+  );
+  expect(await user.page.evaluate<string>(`document.querySelector('[data-test=made]').textContent.trim()`)).toBe("0 of 3 are in the game.");
   await user.picture("assets");
   await user.click("Make 2 assets");
   await user.until("progress", `document.querySelector('progress')`);
   await user.until("the sprite in the game", `document.querySelector('[data-asset=hero] .current img')`, 90);
   await user.until("the music in the game", `document.querySelector('[data-asset=theme] .current audio')`, 90);
   expect(provider.generated).toBe(2);
+  expect(await user.page.evaluate<string>(label("hero"))).toBe("In the game");
+  expect(await user.page.evaluate<string>(`document.querySelector('[data-group=done] h3').textContent.trim()`)).toBe("In the game 2");
+  expect(await user.page.evaluate<string>(`document.querySelector('[data-test=made]').textContent.trim()`)).toBe("2 of 3 are in the game.");
   const code = readFileSync(join(root, "src/main.ts"), "utf8");
 
   // Another version with a note, side by side with the first.
