@@ -31,6 +31,21 @@ ssh spark '. ~/.config/game-studio.env; echo "http://$GAMESTUDIO_SHARE:4777/#$(c
 
 The link stays the same across restarts and updates.
 
+## Speak your requests
+
+On a server with an NVIDIA card and the CUDA toolkit, this adds a **Speak** button to the studio:
+
+```sh
+scripts/install-speech.sh spark
+ssh spark systemctl --user restart game-studio   # when no game is being changed
+```
+
+It builds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the server, downloads OpenAI's Whisper large-v3-turbo (1.6 GB, MIT license) and runs them as the service `game-studio-speech`. That answers only on the server itself, and uses about 2 GB of memory. Recordings go from the browser to the studio to that service, and are not saved.
+
+Browsers only allow the microphone on a secure page. So the studio then also answers over HTTPS on the next port, 4778, with a certificate from Tailscale. The **Speak** link on the usual page opens it, and the usual address keeps working. This needs [HTTPS certificates](https://tailscale.com/kb/1153/enabling-https) turned on for your Tailscale network, and the studio's user allowed to ask for one: `sudo tailscale set --operator=$USER`. Tailscale's certificates are listed in a public log, so the server's name becomes public, but the server does not.
+
+To use another whisper.cpp server, set `GAMESTUDIO_SPEECH` to its address. To remove speech, run `systemctl --user disable --now game-studio-speech` on the server and delete that line from `~/.config/game-studio.env`.
+
 ## Update it
 
 ```sh

@@ -457,7 +457,7 @@ export class OpenProject {
           !asset.current &&
           !tried.has(asset.id) &&
           !core.unsupported(asset) &&
-          !core.modelsFor(asset.type, info).blockedBy.length,
+          !core.modelsFor(asset.type, info, this.tools.provider(asset.type) ?? undefined).blockedBy.length,
       )
       .map((asset) => asset.id);
     if (!ids.length) return;
@@ -893,11 +893,14 @@ export class OpenProject {
         seconds: Math.round((Date.now() - this.work.started) / 1000),
       },
       checkpoints,
-      preview: info.kind === "web" && existsSync(this.previewFolder) ? { url: this.server.url, build: this.preview } : null,
+      preview:
+        info.kind === "web" && existsSync(this.previewFolder)
+          ? { url: this.server.url, securePort: this.server.securePort, build: this.preview }
+          : null,
       assets: manifest.assets.map((asset) => ({
         ...asset,
         problem: core.unsupported(asset),
-        needs: core.modelsFor(asset.type, info).blockedBy,
+        needs: core.modelsFor(asset.type, info, this.tools.provider(asset.type) ?? undefined).blockedBy,
         proposal: proposals[asset.id] ?? null,
         job: jobs.filter((job) => job.asset === asset.id).at(-1) ?? null,
       })),

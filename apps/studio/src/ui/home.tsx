@@ -4,6 +4,7 @@ import { Problem, useAction, when } from "./bits.tsx";
 import { Guide } from "./guide.tsx";
 import { MinecraftSetup } from "./mod.tsx";
 import { AgentChoice, HostForm } from "./setup.tsx";
+import { Speak, spoken } from "./speak.tsx";
 
 export function Home({ state, refresh, open }: { state: StudioState; refresh: () => void; open: (id: string) => void }) {
   const { busy, error, run } = useAction();
@@ -57,6 +58,11 @@ export function Home({ state, refresh, open }: { state: StudioState; refresh: ()
           placeholder="A fox collects glowing berries in a dark forest, and has to stay out of the owl's sight."
           required
         />
+        {state.speech && (
+          <div class="row">
+            <Speak state={state} add={(words) => setDescription(spoken(words))} />
+          </div>
+        )}
         <div class="choices">
           <label>
             Kind

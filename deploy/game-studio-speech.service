@@ -1,0 +1,20 @@
+# Turns speech into text for the studio, as a systemd user service: whisper.cpp with Whisper large-v3-turbo.
+# scripts/install-speech.sh builds and installs it. It answers only on this computer, and the studio passes recordings on.
+# Logs: journalctl --user -u game-studio-speech
+[Unit]
+Description=Game Studio speech to text
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/game-studio/speech
+ExecStart=%h/game-studio/speech/whisper-server --model model.bin --host 127.0.0.1 --port 4779 --language auto --suppress-nst --no-timestamps
+Restart=always
+RestartSec=10
+UMask=0077
+# It uses about 2 GB on the graphics card, and stays clear of the render host's memory.
+MemoryHigh=6G
+MemoryMax=8G
+Nice=5
+
+[Install]
+WantedBy=default.target

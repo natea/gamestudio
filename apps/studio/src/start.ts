@@ -1,8 +1,9 @@
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildGame, makeRunner } from "@studio/agent-runner";
 import { openProject, type Resources } from "@studio/core";
 import { askStudio } from "@studio/minecraft";
-import { playtestCommand, shareOn } from "@studio/playtest";
+import { playtestCommand, shareOn, tailscaleCertificate } from "@studio/playtest";
 import type { Build } from "./build.ts";
 import { chooseSecrets, Home } from "./home.ts";
 import { serveStudio } from "./server.ts";
@@ -18,7 +19,8 @@ const HELP = `Game Studio
   --version                 Show the version
 
 Settings are kept in ~/.gamestudio, or in GAMESTUDIO_HOME when that is set. GAMESTUDIO_GAMES chooses the games folder.
-GAMESTUDIO_SECRETS=file keeps passwords and keys in a file there, for a computer with no keychain.`;
+GAMESTUDIO_SECRETS=file keeps passwords and keys in a file there, for a computer with no keychain.
+GAMESTUDIO_SPEECH is the address of a whisper.cpp server, so requests can be spoken: see docs/run-as-a-service.md.`;
 
 /** `command` is how to start this same program again. `resources` is only unpacked when the studio really starts. */
 export async function start(build: Build, command: string[], resources: (home: Home) => Promise<Resources & { ui: string }>) {
@@ -48,6 +50,9 @@ export async function start(build: Build, command: string[], resources: (home: H
       })
     : undefined;
   const home = new Home();
+  const speech = process.env.GAMESTUDIO_SPEECH;
+  // Only speaking needs a secure page.
+  if (share?.name.endsWith(".ts.net") && speech) share.certificate = tailscaleCertificate(share.name, join(home.folder, "certificate"));
   const { ui, ...files } = await resources(home);
   const tools = home.tools(command);
   const studio = new Studio({
@@ -55,6 +60,7 @@ export async function start(build: Build, command: string[], resources: (home: H
     resources: files,
     share,
     build,
+    speech,
     ...(await chooseSecrets(home.folder)),
     runner: (id, model) => makeRunner(id, { tools, model }),
   });

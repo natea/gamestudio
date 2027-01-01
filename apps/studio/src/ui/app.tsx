@@ -10,7 +10,8 @@ import { Markdown } from "./markdown.tsx";
 import { ModPlay } from "./mod.tsx";
 import { ModRelease } from "./mod-release.tsx";
 import { History, Release } from "./release.tsx";
-import { HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
+import { ElevenLabsStatus, HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
+import { Speak, spoken } from "./speak.tsx";
 
 /** Asks for the state again and again, and only passes it on when it changed. */
 function usePolled<T>(path: string | null, every: number) {
@@ -169,7 +170,7 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
   const count = waiting || making;
   return (
     <div class="project">
-      <Chat state={state} refresh={refresh} text={text} setText={setText} />
+      <Chat state={state} studio={studio} refresh={refresh} text={text} setText={setText} />
       <main>
         <div class="tabs" role="tablist" aria-label={state.info.name}>
           {(state.mod ? MOD_TABS : TABS).map((name) => (
@@ -207,6 +208,9 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
                 {studio.host && !studio.host.health?.ready && <HostStatus state={studio} />}
                 {studio.pictures === "higgsfield" && !studio.higgsfield?.health?.ready && <HiggsfieldStatus state={studio} />}
                 {studio.pictures === "higgsfield-plan" && !studio.higgsfieldPlan?.health?.ready && <PlanStatus state={studio} />}
+                {(studio.sounds === "elevenlabs" || studio.music === "elevenlabs") && !studio.elevenlabs?.health?.ready && (
+                  <ElevenLabsStatus state={studio} />
+                )}
                 <Assets
                   state={state}
                   makes={studio.makes}
@@ -245,6 +249,10 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   const [again, setAgain] = useState(0);
   const [filling, setFilling] = useState(false);
   const { preview } = state;
+  const address = () =>
+    location.protocol === "https:"
+      ? `https://${location.hostname}:${preview!.securePort}/`
+      : preview!.url.replace("127.0.0.1", location.hostname);
   // iPhone browsers only let videos go full screen, so there the game fills the page instead.
   const fullScreen = async () => {
     try {
@@ -271,7 +279,7 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
         key={`${preview.build}-${again}`}
         ref={frame}
         class={filling ? "filling" : undefined}
-        src={`${preview.url.replace("127.0.0.1", location.hostname)}?build=${preview.build}-${again}`}
+        src={`${address()}?build=${preview.build}-${again}`}
         title={state.info.name}
         sandbox="allow-scripts allow-pointer-lock"
         allow="autoplay; gamepad; fullscreen"
@@ -296,12 +304,13 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
 
 interface ChatProps {
   state: ProjectState;
+  studio: StudioState;
   refresh: () => void;
   text: string;
-  setText: (text: string) => void;
+  setText: (next: string | ((before: string) => string)) => void;
 }
 
-function Chat({ state, refresh, text, setText }: ChatProps) {
+function Chat({ state, studio, refresh, text, setText }: ChatProps) {
   const { work, messages } = state;
   const { busy, error, run } = useAction();
   const attachments = useAttachments(state.id);
@@ -387,6 +396,7 @@ function Chat({ state, refresh, text, setText }: ChatProps) {
         <Chips attachments={attachments} />
         <div class="row send">
           <AttachButton attachments={attachments} />
+          <Speak state={studio} add={(words) => setText(spoken(words))} />
           <button
             type="submit"
             class="main"
