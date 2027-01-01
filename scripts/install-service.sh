@@ -21,6 +21,9 @@ chrome=$(ls -1d "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-li
 
 env=$HOME/.config/game-studio.env
 printf "GAMESTUDIO_SHARE=%s\nCHROME_PATH=%s\n" "$share" "$chrome" > "$env"
+# With an NVIDIA card, the playtest browser draws 3D on it. Without these it uses the processor, many times slower.
+[ ! -e /usr/share/vulkan/icd.d/nvidia_icd.json ] ||
+  printf "CHROME_FLAGS=\"--use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist\"\n" >> "$env"
 mv "$folder/game-studio.service.new" "$folder/game-studio.service"
 systemctl --user daemon-reload
 systemctl --user enable game-studio
