@@ -645,7 +645,7 @@ export class OpenProject {
         seconds: Math.round((Date.now() - this.work.started) / 1000),
       },
       checkpoints,
-      preview: existsSync(this.previewFolder) ? { url: this.server.url, build: this.preview } : null,
+      preview: existsSync(this.previewFolder) ? { url: this.server.url, securePort: this.server.securePort, build: this.preview } : null,
       assets: manifest.assets.map((asset) => ({
         ...asset,
         problem: core.unsupported(asset),

@@ -24,6 +24,8 @@ printf "GAMESTUDIO_SHARE=%s\nCHROME_PATH=%s\n" "$share" "$chrome" > "$env"
 # With an NVIDIA card, the playtest browser draws 3D on it. Without these it uses the processor, many times slower.
 [ ! -e /usr/share/vulkan/icd.d/nvidia_icd.json ] ||
   printf "CHROME_FLAGS=\"--use-angle=vulkan --enable-features=Vulkan --ignore-gpu-blocklist\"\n" >> "$env"
+# Speech to text, when scripts/install-speech.sh has put it here.
+[ ! -e "$folder/game-studio-speech.service" ] || echo "GAMESTUDIO_SPEECH=http://127.0.0.1:4779" >> "$env"
 mv "$folder/game-studio.service.new" "$folder/game-studio.service"
 systemctl --user daemon-reload
 systemctl --user enable game-studio

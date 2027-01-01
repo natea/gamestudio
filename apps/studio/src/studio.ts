@@ -23,6 +23,7 @@ import { checkAddress, WanGPProvider } from "@studio/render-wangp";
 import type { Build } from "./build.ts";
 import { type Home, keychain, type SavedModel, type SecretStore, type SecretsPlace, type Settings } from "./home.ts";
 import { OpenProject } from "./project.ts";
+import { Speech } from "./speech.ts";
 
 export interface StudioOptions {
   home: Home;
@@ -48,6 +49,8 @@ export interface StudioOptions {
   itch?: ItchPage;
   /** Games are then played at this address too. */
   share?: Share;
+  /** The address of a whisper.cpp server, so requests can be spoken. */
+  speech?: string;
   /** How often the graphics computer is checked. */
   hostSeconds?: number;
   /** Tests can say whether a browser window could be seen here. */
@@ -113,10 +116,12 @@ export class Studio {
   private held = new Map<string, number>();
   private drainUntil = 0;
   readonly itch: ItchPage;
+  readonly speech: Speech | null;
 
   constructor(private options: StudioOptions) {
     this.settings = options.home.load();
     this.secrets = options.secrets ?? keychain;
+    this.speech = options.speech ? new Speech(options.speech) : null;
     this.itch = options.itch ?? new ItchPage({ profile: options.home.itchBrowser });
   }
 
@@ -636,6 +641,7 @@ export class Studio {
         const model = { name: saved?.model ?? "", hint: models, ownServer: ownServer === true, server: server ?? null };
         return { id, name, install, signIn, chosen: id === this.agentId, status, old: olderThan(status?.version, tested), model };
       }),
+      speech: this.speech !== null,
       browser: findChrome() !== null,
       canShowWindow: this.options.canShowWindow ?? canShowWindow(),
       build: this.options.build ?? null,

@@ -8,6 +8,7 @@ import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
 import { ElevenLabsStatus, HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
+import { Speak, spoken } from "./speak.tsx";
 
 /** Asks for the state again and again, and only passes it on when it changed. */
 function usePolled<T>(path: string | null, every: number) {
@@ -162,7 +163,7 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
   const count = waiting || making;
   return (
     <div class="project">
-      <Chat state={state} refresh={refresh} />
+      <Chat state={state} studio={studio} refresh={refresh} />
       <main>
         <div class="tabs" role="tablist" aria-label={state.info.name}>
           {TABS.map((name) => (
@@ -216,6 +217,10 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   const [again, setAgain] = useState(0);
   const [filling, setFilling] = useState(false);
   const { preview } = state;
+  const address = () =>
+    location.protocol === "https:"
+      ? `https://${location.hostname}:${preview!.securePort}/`
+      : preview!.url.replace("127.0.0.1", location.hostname);
   // iPhone browsers only let videos go full screen, so there the game fills the page instead.
   const fullScreen = async () => {
     try {
@@ -242,7 +247,7 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
         key={`${preview.build}-${again}`}
         ref={frame}
         class={filling ? "filling" : undefined}
-        src={`${preview.url.replace("127.0.0.1", location.hostname)}?build=${preview.build}-${again}`}
+        src={`${address()}?build=${preview.build}-${again}`}
         title={state.info.name}
         sandbox="allow-scripts allow-pointer-lock"
         allow="autoplay; gamepad; fullscreen"
@@ -265,7 +270,7 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   );
 }
 
-function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) {
+function Chat({ state, studio, refresh }: { state: ProjectState; studio: StudioState; refresh: () => void }) {
   const { work, messages } = state;
   const { busy, error, run } = useAction();
   const [text, setText] = useState("");
@@ -348,6 +353,7 @@ function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) 
         <Chips attachments={attachments} />
         <div class="row send">
           <AttachButton attachments={attachments} />
+          <Speak state={studio} add={(words) => setText(spoken(words))} />
           <button
             type="submit"
             class="main"
