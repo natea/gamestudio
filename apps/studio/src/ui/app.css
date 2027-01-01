@@ -184,6 +184,13 @@ input[type="checkbox"] {
 .top strong {
   padding: 0 0.5rem;
 }
+.top.labelled {
+  background: var(--warn-ground);
+  border-color: var(--warn);
+}
+.top.labelled [data-test="label"] {
+  color: var(--warn);
+}
 .space {
   flex: 1;
 }
@@ -601,6 +608,35 @@ input[type="checkbox"] {
 .purpose {
   color: var(--soft);
 }
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.kinds legend {
+  float: left;
+  padding: 0;
+  margin-right: 0.35rem;
+  color: var(--soft);
+}
+.kinds button {
+  border-radius: 99px;
+  padding: 0.2rem 0.75rem;
+  font-size: 0.87rem;
+}
+.kinds small {
+  color: var(--soft);
+  margin-left: 0.2rem;
+}
+.kinds [aria-pressed="true"] {
+  border-color: var(--go);
+  box-shadow: inset 0 0 0 1px var(--go);
+  font-weight: 600;
+}
 .asset {
   border-top: 1px solid var(--line);
   padding: 1rem 0;
@@ -630,6 +666,25 @@ input[type="checkbox"] {
   padding: 0.1rem 0.65rem;
   background: var(--line);
   white-space: nowrap;
+}
+.tag.done {
+  background: var(--good-ground);
+  color: var(--go);
+}
+.tag.todo {
+  background: var(--warn-ground);
+  color: var(--warn);
+}
+.group {
+  padding: 1.1rem 0 0.4rem;
+}
+.group h3 {
+  font-size: 1.05rem;
+}
+.group small {
+  color: var(--soft);
+  font-weight: 400;
+  margin-left: 0.3rem;
 }
 .tag.failed,
 .tag.rejected,
@@ -675,7 +730,8 @@ input[type="checkbox"] {
   width: 100%;
   height: 10rem;
   object-fit: contain;
-  background: repeating-conic-gradient(#8a9299 0 25%, #a3abb1 0 50%) 0 0 / 16px 16px;
+  /* Light in both themes: most game art is drawn to be seen on a dark game, and is lost on a dark page. */
+  background: repeating-conic-gradient(#d3d9dd 0 25%, #eef1f3 0 50%) 0 0 / 16px 16px;
 }
 .versions audio {
   display: block;
@@ -918,4 +974,8 @@ form.inline.dragging {
 }
 .page code {
   overflow-wrap: anywhere;
+}
+
+.warn-text {
+  color: var(--warn);
 }

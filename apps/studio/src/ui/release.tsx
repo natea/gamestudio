@@ -171,7 +171,14 @@ export function Release({ state, studio, refresh }: { state: ProjectState; studi
         <p>itch.io asks what was made with AI. These answers are filled in with the game page below.</p>
         <pre>{state.disclosure}</pre>
       </section>
-      <GamePage state={state} target={target} setTarget={setTarget} signedIn={studio.itchSignedIn} refresh={refresh} />
+      <GamePage
+        state={state}
+        target={target}
+        setTarget={setTarget}
+        signedIn={studio.itchSignedIn}
+        canOpen={studio.canShowWindow}
+        refresh={refresh}
+      />
       {state.release && (
         <section class="stack">
           <h3>Upload to itch.io</h3>

@@ -22,20 +22,36 @@ const KIND: Record<string, string> = {
   sfx: "Sound effect",
   voice: "Voice",
 };
+const PLURAL: Record<string, string> = {
+  image: "Pictures",
+  sprite: "Sprites",
+  texture: "Textures",
+  model: "3D models",
+  music: "Music",
+  sfx: "Sound effects",
+  voice: "Voices",
+};
 const SOUND = ["music", "sfx", "voice"];
 const ACTIVE = ["queued", "running", "disconnected"];
 
-/**
- * What still needs the user or the graphics card comes first: assets being made, then those waiting to be made,
- * then those that need attention, then the ones already in the game. The game's own order is kept within each group.
- */
-function inOrder(assets: AssetState[]): AssetState[] {
-  const rank = (asset: AssetState) =>
-    ACTIVE.includes(asset.job?.state ?? "") ? 0 : asset.proposal ? 1 : asset.current ? 3 : asset.problem || asset.needs.length ? 2 : 1;
-  return assets
-    .map((asset, at) => ({ asset, at }))
-    .sort((a, b) => rank(a.asset) - rank(b.asset) || a.at - b.at)
-    .map(({ asset }) => asset);
+/** Where an asset stands, in the order the list shows it: what still needs the user or the graphics card comes first. */
+const GROUPS = [
+  { id: "making", title: "Being made now" },
+  { id: "todo", title: "Not in the game yet" },
+  { id: "attention", title: "Needs your attention" },
+  { id: "done", title: "In the game" },
+] as const;
+type Group = (typeof GROUPS)[number]["id"];
+function groupOf(asset: AssetState): Group {
+  if (ACTIVE.includes(asset.job?.state ?? "")) return "making";
+  if (asset.proposal) return "todo";
+  if (asset.current) return "done";
+  return asset.problem || asset.needs.length ? "attention" : "todo";
+}
+/** The words on an asset's own label. An asset that was made but is not used says so, since the game still shows its placeholder. */
+function standing(asset: AssetState): { text: string; tone: "done" | "todo" } {
+  if (asset.current) return { text: asset.proposal ? "In the game, new version proposed" : "In the game", tone: "done" };
+  return { text: asset.versions.length ? "Made, not used yet" : "Not made yet", tone: "todo" };
 }
 const STATE: Record<string, string> = {
   queued: "Queued",
@@ -65,11 +81,57 @@ function Linked({ text }: { text: string }) {
   );
 }
 
+/** How far ahead of the screen a preview starts to load, in screen heights, so it is ready by the time it is scrolled to. */
+const AHEAD = 2;
+const waiting = new Set<() => void>();
+const look = () => {
+  for (const check of [...waiting]) check();
+};
+let timer: ReturnType<typeof setInterval> | undefined;
+function watch(check: () => void) {
+  if (!waiting.size) {
+    // Capturing hears every scrolling box on the page. The timer covers a layout that moves without a scroll.
+    addEventListener("scroll", look, { capture: true, passive: true });
+    addEventListener("resize", look);
+    timer = setInterval(look, 1000);
+  }
+  waiting.add(check);
+  return () => {
+    waiting.delete(check);
+    if (waiting.size) return;
+    removeEventListener("scroll", look, { capture: true });
+    removeEventListener("resize", look);
+    clearInterval(timer);
+  };
+}
+
+/** True from the moment the element is on the screen or close enough to be scrolled to soon. It stays true. */
+function useNear(element: { current: HTMLElement | null }) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near) return;
+    const check = () => {
+      const box = element.current?.getBoundingClientRect();
+      if (!box || (!box.width && !box.height)) return;
+      const tall = innerHeight;
+      const wide = innerWidth;
+      if (box.top < tall * (1 + AHEAD) && box.bottom > -tall && box.left < wide * (1 + AHEAD) && box.right > -wide) setNear(true);
+    };
+    const stop = watch(check);
+    check();
+    return stop;
+  }, [near, element]);
+  return near;
+}
+
 function Media({ path, type, format, label }: { path: string; type: string; format: string; label: string }) {
   const [url, setUrl] = useState("");
   const [problem, setProblem] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
+  const place = useRef<HTMLSpanElement>(null);
+  const near = useNear(place);
   useEffect(() => {
+    if (!near) return;
     let made = "";
     let gone = false;
     fileUrl(path, MIME[format] ?? "application/octet-stream").then(
@@ -86,7 +148,7 @@ function Media({ path, type, format, label }: { path: string; type: string; form
       gone = true;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [path, format]);
+  }, [path, format, near]);
   useEffect(() => {
     if (type !== "model" || !url || !canvas.current) return;
     let gone = false;
@@ -104,7 +166,12 @@ function Media({ path, type, format, label }: { path: string; type: string; form
     };
   }, [url, type]);
   if (problem) return <span class="empty">{problem}</span>;
-  if (!url) return <span class="empty">Loading…</span>;
+  if (!url)
+    return (
+      <span class="empty" ref={place} data-waiting={near ? undefined : ""}>
+        Loading…
+      </span>
+    );
   if (type === "model") return <canvas ref={canvas} aria-label={`${label}. Drag to turn it.`} />;
   // biome-ignore lint/a11y/useMediaCaption: generated music and effects have no words to caption.
   if (SOUND.includes(type)) return <audio controls src={url} aria-label={label} />;
@@ -132,12 +199,18 @@ export function Assets({
   connect: () => void;
 }) {
   const [left, setLeft] = useState<string[]>([]);
+  const [only, setOnly] = useState("");
   const { busy, error, run } = useAction();
   const base = `projects/${state.id}`;
   const open = state.assets.filter(
     (asset) => (asset.proposal || (!asset.current && !asset.problem)) && !asset.needs.length && !ACTIVE.includes(asset.job?.state ?? ""),
   );
-  const makeable = open.filter((asset) => makes.includes(asset.type));
+  // The types this game has, in the order they are always listed. One type alone needs no choice.
+  const kinds = Object.keys(KIND).filter((type) => state.assets.some((asset) => asset.type === type));
+  const kind = kinds.length > 1 && kinds.includes(only) ? only : "";
+  const shown = kind ? state.assets.filter((asset) => asset.type === kind) : state.assets;
+  // With one type shown, the button makes that type only, so nothing out of sight is made.
+  const makeable = open.filter((asset) => makes.includes(asset.type) && shown.includes(asset));
   const picked = makeable.filter((asset) => !left.includes(asset.id));
   const chosen = picked.map((asset) => asset.id);
   const charged = picked.filter((asset) => paid.includes(asset.type)).length;
@@ -161,6 +234,7 @@ export function Assets({
     : held
       ? `${held} ${held === 1 ? "needs" : "need"} your attention below.`
       : "Nothing is waiting for your approval.";
+  const made = state.assets.filter((asset) => asset.current).length;
   const toggle = (id: string) => setLeft(left.includes(id) ? left.filter((one) => one !== id) : [...left, id]);
   if (!state.assets.length) return <p class="blank">The assets this game needs are listed here once its first version is ready.</p>;
   return (
@@ -168,7 +242,12 @@ export function Assets({
       <header class="bar">
         <div>
           <h2>Assets</h2>
-          <p>{summary}</p>
+          <p>
+            <strong data-test="made">
+              {made} of {state.assets.length} {made === 1 ? "is" : "are"} in the game.
+            </strong>{" "}
+            {summary}
+          </p>
         </div>
         {open.length > 0 &&
           (makeable.length ? (
@@ -194,18 +273,40 @@ export function Assets({
           ))}
       </header>
       <Problem text={error} />
+      {kinds.length > 1 && (
+        <fieldset class="kinds" data-test="kinds">
+          <legend>Show</legend>
+          {["", ...kinds].map((type) => (
+            <button key={type} type="button" aria-pressed={kind === type} onClick={() => setOnly(type)}>
+              {type ? PLURAL[type] : "All"}{" "}
+              <small>{type ? state.assets.filter((asset) => asset.type === type).length : state.assets.length}</small>
+            </button>
+          ))}
+        </fieldset>
+      )}
       <ul>
-        {inOrder(state.assets).map((asset) => (
-          <AssetRow
-            key={asset.id}
-            asset={asset}
-            state={state}
-            hostReady={makes.includes(asset.type)}
-            refresh={refresh}
-            chosen={makeable.includes(asset) ? chosen.includes(asset.id) : null}
-            toggle={() => toggle(asset.id)}
-          />
-        ))}
+        {GROUPS.map(({ id, title }) => {
+          const rows = shown.filter((asset) => groupOf(asset) === id);
+          if (!rows.length) return null;
+          return [
+            <li key={id} class={`group ${id}`} data-group={id}>
+              <h3>
+                {title} <small>{rows.length}</small>
+              </h3>
+            </li>,
+            ...rows.map((asset) => (
+              <AssetRow
+                key={asset.id}
+                asset={asset}
+                state={state}
+                hostReady={makes.includes(asset.type)}
+                refresh={refresh}
+                chosen={makeable.includes(asset) ? chosen.includes(asset.id) : null}
+                toggle={() => toggle(asset.id)}
+              />
+            )),
+          ];
+        })}
       </ul>
       {state.cost.rows.length > 0 && (
         <section class="cost" data-test="cost">
@@ -292,10 +393,19 @@ function AssetRow(props: {
   const unique = conditions.filter((one, at) => conditions.findIndex((other) => other.model === one.model && other.id === one.id) === at);
   const styled = state.info.style?.asset === asset.id;
   const pictures = ["image", "sprite", "texture"].includes(asset.type);
+  const stands = standing(asset);
   return (
     <li class="asset" data-asset={asset.id}>
       <header>
-        {chosen !== null && <input type="checkbox" checked={chosen} onChange={toggle} aria-label={`Make ${asset.id}`} />}
+        {chosen !== null && (
+          <input
+            type="checkbox"
+            checked={chosen}
+            onChange={toggle}
+            aria-label={`Make ${asset.id}`}
+            title="Make this one with the button above"
+          />
+        )}
         <div>
           <h3>
             {asset.id} <small>{KIND[asset.type]}</small>
@@ -303,6 +413,11 @@ function AssetRow(props: {
           <p>{asset.description}</p>
           <p class="purpose">{asset.purpose}</p>
         </div>
+        {!active && (
+          <span class={`tag ${stands.tone}`} data-test="standing">
+            {stands.text}
+          </span>
+        )}
         {job && job.state !== "ready" && (
           <span class={`tag ${job.state}`}>{job.finished && job.state === "running" ? "Made, not added yet" : STATE[job.state]}</span>
         )}
