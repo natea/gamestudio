@@ -148,6 +148,43 @@
       "reviewed": "2026-12-17"
     },
     {
+      "id": "elevenlabs-sound-effects-v3",
+      "name": "ElevenLabs Sound Effects v3",
+      "match": ["eleven_text_to_sound_v3"],
+      "class": "allowed",
+      "license": "ElevenLabs Terms, ElevenCreative Terms Exhibit 4 (Sound Effects)",
+      "link": "https://elevenlabs.io/creative-terms",
+      "reviewed": "2026-12-30",
+      "terms": "On a plan that permits commercial use, sound effects may be used in a game. They must be combined with other material, such as the game they ship in, and may not be offered as standalone files or as a sound library. Sounds made on the free plan are listed separately. The terms read were updated 2026-12-18. This is a summary, not legal advice."
+    },
+    {
+      "id": "elevenlabs-sound-effects-v3-free",
+      "name": "ElevenLabs Sound Effects v3 (free plan)",
+      "match": ["eleven_text_to_sound_v3:free"],
+      "class": "blocked",
+      "license": "ElevenLabs Terms of Use 1(c), free plan",
+      "link": "https://elevenlabs.io/terms-of-use",
+      "reviewed": "2026-12-31",
+      "terms": "ElevenLabs' free plan allows non-commercial use only. A game you sell needs this sound made with a paid ElevenLabs plan: connect a paid plan's key and make the sound with it, or set the game to \"Never sell it\" on its Release tab. ElevenLabs does not say what counts as commercial, so a free game that earns money another way may count. This is a summary, not legal advice."
+    },
+    {
+      "id": "elevenlabs-music",
+      "name": "Eleven Music v2",
+      "match": ["music_v2"],
+      "class": "conditional",
+      "license": "ElevenLabs Music Terms",
+      "link": "https://elevenlabs.io/music-terms",
+      "reviewed": "2026-12-31",
+      "conditions": [
+        { "id": "game-revenue", "text": "This game has earned less than US$500,000 since its first commercial release." },
+        {
+          "id": "developer-revenue",
+          "text": "You and your affiliates earned less than US$1,000,000 from all your games in your last financial year. See https://elevenlabs.io/music-terms"
+        }
+      ],
+      "terms": "Needs a paid ElevenLabs plan. Music may be used in a game that earns nothing. A game that earns money by sales, advertising or any other way may use it only while it is an Indie Game under the two revenue limits; above them it needs ElevenLabs' Enterprise Music plan, and section 4.7 gives 60 days to change plan once a game passes the limits. Tracks may not be shared as standalone files or as a music library. The terms read were updated 2026-10-09. This is a summary, not legal advice."
+    },
+    {
       "id": "stable-audio-3",
       "name": "Stable Audio 3",
       "match": ["stable_audio3_small_sfx", "stable_audio3_small", "stable_audio3_medium"],
