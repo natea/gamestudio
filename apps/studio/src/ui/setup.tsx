@@ -644,13 +644,7 @@ export function AgentChoice({ state, refresh }: AgentChoiceProps) {
                         : "Not installed"}
                 </span>
               </label>
-              {agent.chosen && (
-                <ModelForm
-                  key={`${agent.id} ${agent.model.name} ${agent.model.server?.address} ${checks}`}
-                  agent={agent}
-                  refresh={refresh}
-                />
-              )}
+              {agent.chosen && <ModelForm key={`${agent.id} ${checks}`} agent={agent} refresh={refresh} />}
               {status?.ready && status.note && <p class="note good">{status.note}</p>}
               {status && !status.ready && <p class="note">{status.reason.split(" Game Studio can also use")[0]}</p>}
               {status?.ready && agent.old && (
