@@ -32,6 +32,8 @@ The Play tab runs the newest version. Click the game before you use the keyboard
 
 Type a change in **What should change?** and choose **Send**. One clear change at a time works best, such as "make the owl slower in the first ten seconds" or "the fox looks washed out in the light, keep it orange". The answer on the left says what changed and how it was checked. You can write the next change while one is being made.
 
+When the studio has speech to text, you can talk instead: choose **Speak**, say what you want, then choose **Stop listening**. Your words are added to the box, where you can correct them before you send. It works for the description of a new game too, for up to 5 minutes at a time and in most languages. Recordings go only to the studio's own speech model and are not kept. See [Speak your requests](run-as-a-service.md#speak-your-requests) to set it up.
+
 To show what you mean, add files to the message: paste a screenshot into the box, drop files anywhere on the conversation, or choose **Attach**. Up to 10 files of at most 25 MB each go with one message. Pictures show as thumbnails, sounds as players, and anything else as a download. Claude Code can open each file. Attached files stay in the game's `.studio` folder, so they are never part of a release.
 
 To change an asset from the conversation, say which one and attach a picture of what you want, such as "give the fox a scarf like this one". Claude Code asks the studio for a new version with your note and picture as a reference. It is made at once, or, with **Ask before making art and sound** on, it waits on the Assets tab as a proposed version until you approve it.

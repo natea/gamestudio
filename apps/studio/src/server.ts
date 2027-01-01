@@ -28,18 +28,22 @@ export function serveStudio(
   };
 
   const html = pageHtml(label);
-  const server = listen(
+  /** The same studio over HTTPS, without its key. */
+  const secure = () => (server.securePort ? `https://${options.share!.name}:${server.securePort}/` : null);
+  const server: ReturnType<typeof listen> = listen(
     async (request) => {
       const url = new URL(request.url);
       const host = request.headers.get("host")!;
       const origin = request.headers.get("origin");
-      if (origin !== null && origin !== `http://${host}`) return new Response("Not allowed.", { status: 403 });
+      // http: or https:, whichever this request came over.
+      if (origin !== null && origin !== `${url.protocol}//${host}`) return new Response("Not allowed.", { status: 403 });
       // The only answer besides the page itself that needs no key.
       if (url.pathname === "/health" && request.method === "GET")
         return Response.json(studio.healthCheck(), { headers: { "cache-control": "no-store" } });
-      if (!url.pathname.startsWith("/api/")) return page(html, url.pathname, ui, host.slice(0, host.lastIndexOf(":")));
+      if (!url.pathname.startsWith("/api/")) return page(html, url, ui, host.slice(0, host.lastIndexOf(":")));
       if (!allowed(request)) return Response.json({ error: "Open the studio from its own link." }, { status: 401 });
       try {
+        if (url.pathname === "/api/state" && request.method === "GET") return Response.json({ ...studio.state(), secure: secure() });
         return await api(studio, request, url);
       } catch (error) {
         if (error instanceof core.StudioError) return Response.json({ error: error.message }, { status: 400 });
@@ -47,7 +51,7 @@ export function serveStudio(
         return Response.json({ error: "Something went wrong in the studio. The terminal it runs in has the details." }, { status: 500 });
       }
     },
-    { ...options, maxRequestBodySize: 64 * 1048576, idleTimeout: 240 },
+    { ...options, securePort: options.port && options.port + 1, maxRequestBodySize: 64 * 1048576, idleTimeout: 240 },
   );
   const link = (name: string) => `http://${name}:${server.port}/#${token}`;
   return {
@@ -55,13 +59,16 @@ export function serveStudio(
     token,
     url: link("127.0.0.1"),
     shared: options.share ? link(options.share.name) : null,
+    get secure() {
+      return secure();
+    },
     stop: server.stop,
   };
 }
 
-function page(html: string, pathname: string, ui: string, name: string) {
+function page(html: string, { pathname, protocol }: URL, ui: string, name: string) {
   const headers = {
-    "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob:; frame-src http://${name}:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob:; frame-src ${protocol}//${name}:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     "cache-control": "no-store",
     "referrer-policy": "no-referrer",
     "x-content-type-options": "nosniff",
@@ -77,10 +84,13 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   const get = request.method === "GET";
   if (!get && request.method !== "POST") return Response.json({ error: "Not allowed." }, { status: 405 });
   const upload = ["upload", "attach", "picture"].includes(parts[2] ?? "");
+  if (parts[0] === "speech" && !get) {
+    if (!studio.speech) throw new core.StudioError("Speech to text is not set up for this studio.");
+    return done({ text: await studio.speech.write(await request.bytes()) });
+  }
   const body = get || upload ? {} : ((await request.json().catch(() => ({}))) as Record<string, unknown>);
   const text = (name: string) => String(body[name] ?? "").trim();
 
-  if (parts[0] === "state" && get) return done(studio.state());
   if (parts[0] === "agent" && parts[1] === "model" && !get) {
     return done(
       await studio.setModel({

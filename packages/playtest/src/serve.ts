@@ -28,12 +28,14 @@ const policy = (own: string, sandbox: boolean) =>
 export interface GameServer {
   port: number;
   url: string;
+  /** The port for a page that was itself opened over HTTPS, which can show nothing else. */
+  readonly securePort: number | null;
   stop(): void;
 }
 
 /** Serves one folder of a built game on its own port. `folder` is read on every request, so it can change. */
 export function serveGame(folder: () => string | null, options: { port?: number; sandbox?: boolean; share?: Share } = {}): GameServer {
-  const { port, stop } = listen(
+  const server = listen(
     (request) => {
       const { pathname, origin } = new URL(request.url);
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Not allowed.", { status: 405 });
@@ -53,7 +55,14 @@ export function serveGame(folder: () => string | null, options: { port?: number;
     },
     { port: options.port, share: options.share },
   );
-  return { port, url: `http://127.0.0.1:${port}/`, stop };
+  return {
+    port: server.port,
+    url: `http://127.0.0.1:${server.port}/`,
+    get securePort() {
+      return server.securePort;
+    },
+    stop: server.stop,
+  };
 }
 
 function find(root: string, pathname: string): string | null {
