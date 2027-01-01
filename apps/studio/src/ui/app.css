@@ -660,6 +660,25 @@ input[type="checkbox"] {
   background: var(--line);
   white-space: nowrap;
 }
+.tag.done {
+  background: var(--good-ground);
+  color: var(--go);
+}
+.tag.todo {
+  background: var(--warn-ground);
+  color: var(--warn);
+}
+.group {
+  padding: 1.1rem 0 0.4rem;
+}
+.group h3 {
+  font-size: 1.05rem;
+}
+.group small {
+  color: var(--soft);
+  font-weight: 400;
+  margin-left: 0.3rem;
+}
 .tag.failed,
 .tag.rejected,
 .tag.quarantined,
