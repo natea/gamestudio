@@ -212,11 +212,31 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
   );
 }
 
+/** Kept in this browser: new versions wait for the player, they don't reload the game by themselves. */
+const WAIT = "new-versions-wait";
+
 function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [again, setAgain] = useState(0);
   const [filling, setFilling] = useState(false);
-  const { preview } = state;
+  const [waits, setWaits] = useState(localStorage.getItem(WAIT) === "yes");
+  const newest = state.preview;
+  const [playing, setPlaying] = useState(newest);
+  const preview = waits && playing ? playing : newest;
+  // A studio that restarted counts its builds from the start again, but at another address.
+  const behind = newest !== null && preview !== null && (newest.build !== preview.build || newest.url !== preview.url);
+  useEffect(() => {
+    if (preview !== playing) setPlaying(preview);
+  }, [preview, playing]);
+  const wait = (next: boolean) => {
+    localStorage.setItem(WAIT, next ? "yes" : "no");
+    setWaits(next);
+  };
+  // The studio only serves the newest version, so starting over always moves to it.
+  const startAgain = () => {
+    setPlaying(newest);
+    setAgain(again + 1);
+  };
   const address = () =>
     location.protocol === "https:"
       ? `https://${location.hostname}:${preview!.securePort}/`
@@ -232,7 +252,7 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   };
   useEffect(() => {
     if (shown) frame.current?.focus();
-  }, [shown, preview?.build]);
+  }, [shown, preview?.build, preview?.url, again]);
   if (!preview)
     return (
       <p class="blank">
@@ -244,7 +264,7 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   return (
     <>
       <iframe
-        key={`${preview.build}-${again}`}
+        key={`${preview.url}-${preview.build}-${again}`}
         ref={frame}
         class={filling ? "filling" : undefined}
         src={`${address()}?build=${preview.build}-${again}`}
@@ -252,13 +272,25 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
         sandbox="allow-scripts allow-pointer-lock"
         allow="autoplay; gamepad; fullscreen"
       />
+      {behind && (
+        <div class="note good row" role="status" data-test="new-version">
+          <span>A new version is ready. Loading it starts the game over.</span>
+          <button type="button" class="main" onClick={startAgain}>
+            Load it now
+          </button>
+        </div>
+      )}
       <div class="under">
-        <button type="button" class="quiet" onClick={() => setAgain(again + 1)}>
+        <button type="button" class="quiet" onClick={startAgain}>
           Restart
         </button>
         <button type="button" class="quiet" onClick={() => void fullScreen()}>
           Full screen
         </button>
+        <label class="check">
+          <input type="checkbox" name="auto-reload" checked={!waits} onChange={(event) => wait(!event.currentTarget.checked)} />
+          Load new versions automatically
+        </label>
         <span>Click the game before you use the keyboard.</span>
       </div>
       {filling && (

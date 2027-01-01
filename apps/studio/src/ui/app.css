@@ -540,8 +540,12 @@ input[type="checkbox"] {
   border-radius: 50%;
   opacity: 0.6;
 }
+.stage .note {
+  justify-content: space-between;
+}
 .under {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   color: var(--soft);

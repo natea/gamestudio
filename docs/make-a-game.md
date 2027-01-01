@@ -30,6 +30,8 @@ Choose **Make the game**. The coding agent builds the first version, plays it in
 
 The Play tab runs the newest version. Click the game before you use the keyboard. **Restart** starts it over, and **Full screen** fills the screen.
 
+When new art, sound or a change is ready, the game reloads with it. To keep playing instead, untick **Load new versions automatically** under the game. A new version then waits until you choose **Load it now** or **Restart**. The choice is remembered in your browser.
+
 Type a change in **What should change?** and choose **Send**. One clear change at a time works best, such as "make the owl slower in the first ten seconds" or "the fox looks washed out in the light, keep it orange". The answer on the left says what changed and how it was checked. You can write the next change while one is being made.
 
 When the studio has speech to text, you can talk instead: choose **Speak**, say what you want, then choose **Stop listening**. Your words are added to the box, where you can correct them before you send. It works for the description of a new game too, for up to 5 minutes at a time and in most languages. Recordings go only to the studio's own speech model and are not kept. See [Speak your requests](run-as-a-service.md#speak-your-requests) to set it up.
