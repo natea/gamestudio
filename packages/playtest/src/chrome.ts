@@ -211,7 +211,9 @@ async function hidden(chrome: string, size: { width: number; height: number }): 
     "--disable-extensions",
     "--disable-background-networking",
     "--autoplay-policy=no-user-gesture-required",
-    "--mute-audio",
+    // Games still play sound, but into nothing. Muting alone opens the real speakers for every browser, and macOS's
+    // audio service was twice found holding about 200 sessions of browsers long gone, using over three processor cores.
+    "--disable-audio-output",
     "--enable-unsafe-swiftshader",
     // Containers and CI machines often can't start Chrome's own sandbox. Only use this with games you trust.
     ...(process.env.CHROME_NO_SANDBOX ? ["--no-sandbox"] : []),
@@ -219,11 +221,13 @@ async function hidden(chrome: string, size: { width: number; height: number }): 
     ...(process.env.CHROME_FLAGS?.split(/\s+/).filter(Boolean) ?? []),
   ];
   const child = Bun.spawn([chrome, ...flags, "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  const release = guard(child.pid, profile);
   const end = async () => {
     child.kill("SIGKILL");
     await child.exited;
     // Chrome's helpers can hold files for a moment after it ends.
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    release();
   };
   try {
     const address = await within(15000, "Chrome did not start.", readAddress(child.stderr));
@@ -252,6 +256,27 @@ async function hidden(chrome: string, size: { width: number; height: number }): 
     await end();
     throw error;
   }
+}
+
+/**
+ * Ends the browser and deletes its profile if this program dies before it can, for example when a test run is killed.
+ * A small shell waits on a pipe that closes with this program, however it ends. Returns a function that calls it off.
+ */
+function guard(pid: number, profile: string): () => void {
+  if (process.platform === "win32") return () => {};
+  const script = 'read -r done && exit; kill -9 "$1"; sleep 1; rm -rf "$2"';
+  const shell = Bun.spawn(["/bin/sh", "-c", script, "sh", String(pid), profile], {
+    stdin: "pipe",
+    stdout: "ignore",
+    stderr: "ignore",
+    // Out of reach of a Ctrl-C or kill meant for the whole group.
+    detached: true,
+  });
+  shell.unref();
+  return () => {
+    shell.stdin.write("done\n");
+    shell.stdin.end();
+  };
 }
 
 function kept(chrome: string, profile: string, headless: boolean): Link {

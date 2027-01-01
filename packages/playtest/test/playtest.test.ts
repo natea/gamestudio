@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findChrome, Page, playtest, serveGame } from "../src/index.ts";
@@ -79,3 +79,32 @@ test("the game server stays inside its folder and answers only to its own addres
   server.stop();
   rmSync(folder, { recursive: true });
 });
+
+test.skipIf(process.platform === "win32")(
+  "the hidden browser and its profile go away when the program that opened it is killed",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "orphan-"));
+    const script = `import { findChrome, Page } from ${JSON.stringify(join(import.meta.dir, "../src/index.ts"))};
+      await Page.open(findChrome()!);
+      console.log("open");
+      setInterval(() => {}, 1000);`;
+    const runner = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env, TMPDIR: folder }, stdout: "pipe" });
+    const running = async () =>
+      (await new Response(Bun.spawn(["ps", "-Ao", "command"]).stdout).text()).includes(`--user-data-dir=${folder}`);
+    // On Linux Chrome also leaves a small folder of its own here, so only the profile counts.
+    const profiles = () => readdirSync(folder).filter((name) => name.startsWith("playtest-"));
+    try {
+      await runner.stdout.getReader().read();
+      expect(await running()).toBe(true);
+      expect(profiles()).toHaveLength(1);
+      runner.kill("SIGKILL");
+      for (let i = 0; i < 100 && ((await running()) || profiles().length); i++) await Bun.sleep(100);
+      expect(await running()).toBe(false);
+      expect(profiles()).toEqual([]);
+    } finally {
+      runner.kill("SIGKILL");
+      rmSync(folder, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
