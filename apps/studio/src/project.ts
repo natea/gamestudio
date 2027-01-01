@@ -56,6 +56,8 @@ export interface Tools {
   butler?: string;
   itch: () => ItchPage;
   share?: Share;
+  /** The studio is about to restart, so nothing new begins by itself. */
+  closing?: () => boolean;
 }
 
 /** Which version of the game a release holds, and what was uploaded. */
@@ -441,7 +443,7 @@ export class OpenProject {
   async tick() {
     if (!this.assets.active.length) return;
     await this.assets.tick(false);
-    if (this.work || !this.assets.active.some((job) => job.finished)) return;
+    if (this.work || this.tools.closing?.() || !this.assets.active.some((job) => job.finished)) return;
     const before = core.loadManifest(this.root);
     await this.arrive(before, () => this.assets.tick());
   }
@@ -466,7 +468,8 @@ export class OpenProject {
 
   /** Files that were held back may be fine after the license list, a condition or the release intent changed. */
   async recheck() {
-    if (this.assets.clearable.length) await this.arrive(core.loadManifest(this.root), () => this.assets.recheck());
+    if (this.assets.clearable.length && !this.tools.closing?.())
+      await this.arrive(core.loadManifest(this.root), () => this.assets.recheck());
   }
 
   async restore(id: string) {
@@ -543,6 +546,10 @@ export class OpenProject {
 
   get isBusy() {
     return this.work !== null;
+  }
+  /** What is happening now, in a few words. */
+  get doing() {
+    return this.work?.stage ?? "";
   }
   /** The page's text and pictures are being read, so they must not change. */
   get isUsingPage() {
@@ -648,7 +655,7 @@ export class OpenProject {
       })),
       problems: core.releaseProblems(manifest.assets, info),
       // Time at a paid service is not time on the user's own graphics card.
-      cost: core.costSummary(jobs.filter((job) => (job.maker ?? "wangp") === "wangp")),
+      cost: core.costSummary(jobs.filter((job) => !job.maker || job.maker === "wangp")),
       release: await this.releaseState(info, checkpoints),
       page: this.page.state(),
       disclosure: core.disclosure(info, manifest, this.page.textByAi),

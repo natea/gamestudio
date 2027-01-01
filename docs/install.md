@@ -101,6 +101,27 @@ What to know before you use it:
 - **No music library.** The tracks may not be shared or sold as standalone files.
 - A track is never sent twice by itself, as with sound effects. A long track can take ElevenLabs some minutes.
 
+## Make pictures with Higgsfield (optional)
+
+Higgsfield makes pictures, sprites and textures on its own computers, so you need no graphics card. Each picture costs money from your own Higgsfield account, and the studio asks before it makes any. 3D models and voices still need WanGP, and so do music and sound effects unless you connect ElevenLabs. There are two ways to connect, both in Settings under Higgsfield.
+
+**With your plan.** This reaches the better models and spends your plan's credits.
+
+1. Install the Higgsfield program from [higgsfield.ai](https://higgsfield.ai) and run `higgsfield auth login` in a terminal once. The studio never sees that sign-in.
+2. In Settings, under "With your plan", press Connect. The studio shows the price of one picture and the credits you have left.
+3. Choose the picture model:
+
+| Model | About, per picture |
+| --- | --- |
+| GPT Image 2.6 | 0.75 credits, about $0.04 |
+| Nano Banana 3 (cheaper) | 0.5 credits, about $0.025 |
+
+Both follow the game's style picture and make transparent sprites themselves. The price shown in Settings comes from Higgsfield when you connect, so trust it over this table.
+
+**With an API key.** This reaches one model, Z-Image Turbo, and charges your Higgsfield API balance, which is separate from a plan's credits. Make a key at [open.higgsfield.ai](https://open.higgsfield.ai/api-keys) and paste it as it is under "With an API key". It is kept in your system's keychain.
+
+With more than one maker connected, "Pictures are made by" at the top of the section chooses which one new pictures use. The descriptions of your assets, and with a plan the game's style picture, are sent to Higgsfield, which may train on them and on the pictures.
+
 ## Make a game
 
 See [make-a-game.md](make-a-game.md) for the steps from an idea to a release.
@@ -124,6 +145,8 @@ It prints a second link for the other computer. The other computer needs only a 
 With a fixed `--port`, the link stays the same each time the studio starts, so it can be bookmarked. To make every old link stop working, delete `.gamestudio/link-key` and start the studio again.
 
 Share the link only with people you trust with this computer's studio. They can change and delete any game, change the settings, use your coding agent's account and upload to your itch.io. The studio refuses to share on any address that isn't Tailscale's, because only Tailscale encrypts the traffic.
+
+To keep the studio running all the time on a server, see [run-as-a-service.md](run-as-a-service.md).
 
 ## Remove it
 

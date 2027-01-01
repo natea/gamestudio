@@ -10,6 +10,7 @@ import {
   type RenderRequest,
   StudioError,
 } from "@studio/core";
+import { finish } from "./picture.ts";
 
 /** What a plan credit cost on the Plus plan, paid monthly, when this was written. Shown as a guide only. */
 export const USD_PER_CREDIT = 0.049;
@@ -61,6 +62,8 @@ interface Kept {
   error: string | null;
   events: RenderJob["events"];
   models: ModelUse[];
+  /** What is left to do on this computer when the picture arrives. */
+  finish?: { cutout?: boolean; longest?: number };
   ended?: string;
 }
 
@@ -78,6 +81,8 @@ const DONE: RenderJob["state"][] = ["ready", "failed", "cancelled"];
 
 /** Makes pictures and 3D models with the user's own Higgsfield account, through the Higgsfield CLI and its sign-in. */
 export class HiggsfieldProvider implements RenderProvider {
+  readonly maker = "higgsfield-plan";
+  readonly paid = true;
   private run: Runner;
 
   constructor(private settings: HiggsfieldSettings) {
@@ -98,12 +103,24 @@ export class HiggsfieldProvider implements RenderProvider {
       throw error;
     }
     const credits = Number(account.credits ?? 0);
+    // Free, and exact in the spike. Without it the studio still works, and shows no price.
+    const cost = await this.cli<{ credits?: number }>([
+      "generate",
+      "cost",
+      this.settings.models.image,
+      "--prompt",
+      "A red apple",
+      "--aspect_ratio",
+      "1:1",
+    ]).catch(() => ({ credits: 0 }));
+    const each = Number(cost.credits ?? 0);
     return {
       ready: credits > 0,
       reason: credits > 0 ? "" : "Your Higgsfield account has no credits left. Add some at higgsfield.ai, then try again.",
       version,
       gpu: "Higgsfield",
       balance: { credits, usd: Math.round(credits * USD_PER_CREDIT * 100) / 100 },
+      ...(each > 0 ? { price: { usd: Math.round(each * USD_PER_CREDIT * 1000) / 1000 } } : {}),
     };
   }
 
@@ -130,6 +147,7 @@ export class HiggsfieldProvider implements RenderProvider {
       error: null,
       events: [{ n: 1, at: new Date().toISOString(), text: `Sent to Higgsfield (${model})` }],
       models: [],
+      ...(request.expect === "image" ? { finish: { cutout: request.finish?.cutout, longest: request.finish?.resize?.longest } } : {}),
     };
     // Written before sending: if the answer is lost, the job is found again by its prompt, not sent twice.
     this.write(record);
@@ -185,7 +203,9 @@ export class HiggsfieldProvider implements RenderProvider {
     // Higgsfield deletes files after a while. The job then has to be made again.
     if (response.status === 403 || response.status === 404) throw new JobNotFound("This file has expired at Higgsfield. Make it again.");
     if (!response.ok) throw new HostUnreachable(`Higgsfield's file server answered with an error (${response.status}).`);
-    return new Uint8Array(await response.arrayBuffer());
+    const data = new Uint8Array(await response.arrayBuffer());
+    // These models clear a sprite's background themselves. The cutout only runs when one came back solid.
+    return kept.finish ? finish(data, kept.finish) : data;
   }
 
   /** Looks for a job sent without an answer, by its model and exact prompt. */

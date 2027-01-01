@@ -5,13 +5,21 @@ import { listen, type Share } from "@studio/playtest";
 import type { Attachment, OpenProject } from "./project.ts";
 import type { Studio } from "./studio.ts";
 
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Game Studio</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>`;
+const escaped = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+
+/** The label is in the page itself, so it also shows before the studio has let anyone in. */
+const pageHtml = (label = "") =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${label && `${escaped(label)} - `}Game Studio</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"></head><body${label && ` data-label="${escaped(label)}"`}><div id="app"></div><script type="module" src="/app.js"></script></body></html>`;
 
 /** Serves the studio's own page and its API, to this computer and to the shared address when there is one. */
 export function serveStudio(
   studio: Studio,
   ui: string,
-  { token = randomBytes(24).toString("base64url"), ...options }: { port?: number; share?: Share; token?: string } = {},
+  {
+    token = randomBytes(24).toString("base64url"),
+    label,
+    ...options
+  }: { port?: number; share?: Share; token?: string; label?: string } = {},
 ) {
   const allowed = (request: Request) => {
     const given = Buffer.from(request.headers.get("x-studio-token") ?? "");
@@ -19,13 +27,17 @@ export function serveStudio(
     return given.length === wanted.length && timingSafeEqual(given, wanted);
   };
 
+  const html = pageHtml(label);
   const server = listen(
     async (request) => {
       const url = new URL(request.url);
       const host = request.headers.get("host")!;
       const origin = request.headers.get("origin");
       if (origin !== null && origin !== `http://${host}`) return new Response("Not allowed.", { status: 403 });
-      if (!url.pathname.startsWith("/api/")) return page(url.pathname, ui, host.slice(0, host.lastIndexOf(":")));
+      // The only answer besides the page itself that needs no key.
+      if (url.pathname === "/health" && request.method === "GET")
+        return Response.json(studio.healthCheck(), { headers: { "cache-control": "no-store" } });
+      if (!url.pathname.startsWith("/api/")) return page(html, url.pathname, ui, host.slice(0, host.lastIndexOf(":")));
       if (!allowed(request)) return Response.json({ error: "Open the studio from its own link." }, { status: 401 });
       try {
         return await api(studio, request, url);
@@ -47,14 +59,14 @@ export function serveStudio(
   };
 }
 
-function page(pathname: string, ui: string, name: string) {
+function page(html: string, pathname: string, ui: string, name: string) {
   const headers = {
     "content-security-policy": `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' blob:; frame-src http://${name}:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     "cache-control": "no-store",
     "referrer-policy": "no-referrer",
     "x-content-type-options": "nosniff",
   };
-  if (pathname === "/") return new Response(PAGE, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+  if (pathname === "/") return new Response(html, { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
   if (pathname === "/app.js" || pathname === "/app.css") return new Response(Bun.file(join(ui, pathname)), { headers });
   return new Response("Not found.", { status: 404, headers });
 }
@@ -103,6 +115,11 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
     else await studio.setHiggsfield(text("key"));
     return done(studio.state().higgsfield ?? {});
   }
+  if (parts[0] === "higgsfield-plan" && !get) {
+    if (parts[1] === "remove") studio.removePlan();
+    else await studio.setPlan(body.model);
+    return done(studio.state().higgsfieldPlan ?? {});
+  }
   if (parts[0] === "pictures" && !get) {
     studio.setPictures(body.maker);
     return done();
@@ -128,7 +145,22 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
     studio.setLimits(body);
     return done();
   }
+  if (parts[0] === "drain" && !get) {
+    if (parts[1] === "cancel") studio.cancelDrain();
+    // Shorter than a connection may stay quiet. The deploy asks again for as long as it wants to wait.
+    else return done(await studio.drain(Math.min(200, Math.max(0, Number(body.seconds) || 0))));
+    return done();
+  }
   if (parts[0] !== "projects") return Response.json({ error: "No such address." }, { status: 404 });
+  const answer = () => projects(studio, request, url, parts, body);
+  // Stopping a change is always allowed. Everything else that is sent to a game changes it.
+  return get || parts[2] === "stop" ? answer() : studio.change(parts[1] ?? "", answer);
+}
+
+async function projects(studio: Studio, request: Request, url: URL, parts: string[], body: Record<string, unknown>): Promise<Response> {
+  const done = (value: unknown = {}) => Response.json(value);
+  const get = request.method === "GET";
+  const text = (name: string) => String(body[name] ?? "").trim();
   if (!parts[1] && !get) {
     const engine = text("engine");
     if (engine && !Object.hasOwn(core.ENGINES, engine)) throw new core.StudioError("Choose Phaser or three.js.");
@@ -167,7 +199,7 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
       const files = project.attachments(Array.isArray(body.files) ? (body.files as Attachment[]) : []);
       if (!text("text") && !files.length) throw new core.StudioError("Write what you want to change.");
       // The answer can take many minutes, so the page follows it through the project's state.
-      void project.ask(text("text"), files).catch((error) => console.error(error));
+      void studio.hold(project.id, () => project.ask(text("text"), files)).catch((error) => console.error(error));
       return done();
     }
     case "attach":

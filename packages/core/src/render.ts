@@ -1,6 +1,7 @@
 import type { AssetType, Intent, ModelUse } from "./types.ts";
 
-export type MakerId = "wangp" | "higgsfield" | "elevenlabs";
+/** `higgsfield` is the API key and its balance. `higgsfield-plan` is the Higgsfield CLI and the plan's credits. */
+export type MakerId = "wangp" | "higgsfield" | "higgsfield-plan" | "elevenlabs";
 
 /** The only door to rendering. Nothing outside a provider knows about WanGP. */
 export interface RenderProvider {

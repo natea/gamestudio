@@ -3,11 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { get, openLink, type ProjectState, post, type StudioState } from "./api.ts";
 import { Assets } from "./assets.tsx";
 import { AttachButton, Chips, MessageFiles, pasted, useAttachments, useDrop } from "./attach.tsx";
-import { Problem, time, useAction } from "./bits.tsx";
+import { Elapsed, Problem, useAction } from "./bits.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
-import { ElevenLabsStatus, HiggsfieldStatus, HostStatus, Settings } from "./setup.tsx";
+import { ElevenLabsStatus, HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
 
 /** Asks for the state again and again, and only passes it on when it changed. */
 function usePolled<T>(path: string | null, every: number) {
@@ -39,6 +39,10 @@ function usePolled<T>(path: string | null, every: number) {
 
 const TABS = ["Play", "Assets", "History", "Release"] as const;
 
+/** Set with `--label`, so a studio for development can't be mistaken for the one with the real games. */
+const LABEL = document.body.dataset.label ?? "";
+const Label = () => (LABEL ? <strong data-test="label">{LABEL}</strong> : null);
+
 function App() {
   const studio = usePolled<StudioState>("state", 3000);
   const [id, setId] = useState<string | null>(sessionStorage.getItem("project"));
@@ -49,15 +53,27 @@ function App() {
     setId(next);
   };
   const { state } = studio;
-  if (!state) return <main class="home">{studio.error ? <Locked error={studio.error} /> : <p>Opening…</p>}</main>;
+  if (!state)
+    return (
+      <>
+        {LABEL && (
+          <nav class="top labelled">
+            <Label />
+          </nav>
+        )}
+        <main class="home">{studio.error ? <Locked error={studio.error} /> : <p>Opening…</p>}</main>
+      </>
+    );
   // The one that makes the pictures, which is what most games wait for.
   const maker =
     state.pictures === "higgsfield"
       ? { name: "Higgsfield", health: state.higgsfield?.health }
-      : { name: state.host ? "WanGP" : "", health: state.host?.health };
+      : state.pictures === "higgsfield-plan"
+        ? { name: "Higgsfield", health: state.higgsfieldPlan?.health }
+        : { name: state.host ? "WanGP" : "", health: state.host?.health };
   return (
     <>
-      <nav class="top">
+      <nav class={LABEL ? "top labelled" : "top"}>
         {id ? (
           <button type="button" class="quiet" onClick={() => open(null)}>
             ← All games
@@ -65,6 +81,7 @@ function App() {
         ) : (
           <strong>Game Studio</strong>
         )}
+        <Label />
         <span class="space" />
         <button type="button" class="quiet" onClick={() => setSettings(true)} data-test="settings">
           <i class={`dot ${maker.health?.ready ? "on" : ""}`} />
@@ -170,6 +187,7 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
               <>
                 {studio.host && !studio.host.health?.ready && <HostStatus state={studio} />}
                 {studio.pictures === "higgsfield" && !studio.higgsfield?.health?.ready && <HiggsfieldStatus state={studio} />}
+                {studio.pictures === "higgsfield-plan" && !studio.higgsfieldPlan?.health?.ready && <PlanStatus state={studio} />}
                 {(studio.sounds === "elevenlabs" || studio.music === "elevenlabs") && !studio.elevenlabs?.health?.ready && (
                   <ElevenLabsStatus state={studio} />
                 )}
@@ -177,7 +195,7 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
                   state={state}
                   makes={studio.makes}
                   paid={studio.paid}
-                  price={studio.higgsfield?.health?.price?.usd}
+                  price={(studio.pictures === "higgsfield-plan" ? studio.higgsfieldPlan : studio.higgsfield)?.health?.price?.usd}
                   askFirst={studio.limits.askBeforeMaking || studio.paid.length > 0}
                   refresh={refresh}
                   connect={connect}
@@ -289,7 +307,7 @@ function Chat({ state, refresh }: { state: ProjectState; refresh: () => void }) 
           <div class="work" data-test="work">
             <div class="row">
               <strong>{work.stage}</strong>
-              <span>{time(work.seconds)}</span>
+              <Elapsed seconds={work.seconds} />
               {(work.kind === "request" || work.kind === "page") && (
                 <button
                   type="button"

@@ -2,12 +2,17 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import info from "../apps/studio/package.json";
+import { buildFacts } from "../apps/studio/src/build.ts";
 import { buildUi } from "../apps/studio/src/ui.ts";
 
 const top = join(import.meta.dir, "..");
 const all = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "windows-x64"];
 const targets = process.argv.slice(2).length ? process.argv.slice(2) : all;
 const out = join(top, "release");
+
+// Written into the program, so a running studio can say exactly what it is.
+const { commit, built } = buildFacts(top);
+const facts = { GAMESTUDIO_COMMIT: commit, GAMESTUDIO_BUILT: built };
 
 const ui = join(out, ".ui");
 await buildUi(ui);
@@ -49,6 +54,7 @@ for (const target of targets) {
       "--compile",
       "--minify",
       `--target=bun-${target}`,
+      ...Object.entries(facts).map(([name, value]) => `--define=process.env.${name}=${JSON.stringify(value)}`),
       join(top, "apps/studio/src/packaged.ts"),
       "--outfile",
       program,

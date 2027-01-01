@@ -26,7 +26,7 @@ export async function openStudio(url: string, size = { width: 1280, height: 800 
     until,
     see: (text: string, seconds?: number) => until(`"${text}"`, `document.body.innerText.includes(${JSON.stringify(text)})`, seconds),
     async click(name: string, inside?: string) {
-      // Found and clicked in one step: the page can draw itself again between two.
+      // Found and clicked in one step: between two, a reloading page can swap the button away.
       await until(`the button "${name}"`, `(() => { const found = ${button(name, inside)}; found?.click(); return found; })()`);
     },
     async fill(selector: string, value: string) {

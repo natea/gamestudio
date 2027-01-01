@@ -30,11 +30,11 @@ test("pictures are made with a Higgsfield key alone, and only after the user app
   ends.push(() => user.page.close());
   await user.click("No WanGP");
   await user.fill("[data-test=higgsfield-key]", "wrong:key");
-  await user.click("Connect", "[data-test=higgsfield]");
+  await user.click("Connect API key", "[data-test=higgsfield]");
   await user.see("does not know this key (401");
   expect(secrets.values.size).toBe(0);
   await user.fill("[data-test=higgsfield-key]", KEY);
-  await user.click("Connect", "[data-test=higgsfield]");
+  await user.click("Connect API key", "[data-test=higgsfield]");
   await user.see("Higgsfield accepts your key. A picture costs up to about $0.010.");
   expect([...secrets.values.values()]).toEqual([KEY]);
   await user.click("Close");

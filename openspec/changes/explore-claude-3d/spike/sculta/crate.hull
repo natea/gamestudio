@@ -1,0 +1,7 @@
+# Condition the Sculta crate for a game: one UV atlas, then bake normal, AO/roughness/metal and albedo maps.
+# Run with --load crate--sculta.glb (the WASM build reads the file that way).
+crate = mesh
+  | weld(eps=1e-4, preserve_parts=true)
+  | uv_pack(angle=45, margin=0.01)
+  | bake_maps(res=1024, samples=32, ao="sdf")
+assert uv_coverage >= 0.45

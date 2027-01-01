@@ -62,7 +62,7 @@ interface Answer {
   code?: string;
 }
 
-/** Makes pictures with the user's own Higgsfield API key, which is billed from the balance at console.higgsfield.ai. */
+/** Makes pictures with the user's own Higgsfield API key, which is billed from the balance at open.higgsfield.ai. */
 export class HiggsfieldApiProvider implements RenderProvider {
   readonly maker = "higgsfield";
   readonly paid = true;
@@ -87,15 +87,17 @@ export class HiggsfieldApiProvider implements RenderProvider {
       let { status, body } = await ask();
       // 401 is a key Higgsfield does not know. 403 is a key it knows but won't serve, and its reason says why.
       if (status === 401) {
-        // The console shows the two parts apart, so they are easily pasted the other way round.
+        // A key in two parts is easily pasted the other way round.
         const [first = "", ...rest] = this.#key.split(":");
         const typed = this.#key;
-        this.#key = `${rest.join(":")}:${first}`;
-        ({ status, body } = await ask());
+        if (rest.length) {
+          this.#key = `${rest.join(":")}:${first}`;
+          ({ status, body } = await ask());
+        }
         if (status === 401) {
           this.#key = typed;
           return not(
-            `Higgsfield does not know this key (401: invalid credentials). Paste only the secret from console.higgsfield.ai, whole: it already begins with the key's ID. What you pasted has ${first.length} characters before the colon and ${rest.join(":").length} after.`,
+            "Higgsfield does not know this key (401: invalid credentials). Paste the API key copied from open.higgsfield.ai as it is, whole.",
             true,
           );
         }
@@ -237,7 +239,7 @@ export class HiggsfieldApiProvider implements RenderProvider {
     if (status === 403)
       return /credit|balance|fund/i.test(said(body))
         ? new StudioError(
-            "Your Higgsfield API balance is too low. It is separate from a Higgsfield plan's credits. Add to it at console.higgsfield.ai, then make this again.",
+            "Your Higgsfield API balance is too low. It is separate from a Higgsfield plan's credits. Add to it at open.higgsfield.ai, then make this again.",
           )
         : new StudioError(`Higgsfield refused this key: ${said(body)}`);
     if (status === 429) return new HostUnreachable("Higgsfield is busy right now. The studio will try again.");

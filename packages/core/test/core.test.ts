@@ -237,6 +237,10 @@ describe("licenses", () => {
     ).toMatchObject({ modelId: "supra-tex", role: "texturing" });
     expect(core.evaluateModels(using("qwen_image_21_7B"), commercial)[0]!.reason).toContain("Non-commercial");
     expect(core.evaluateModels(using("z_image_nitrofusion2"), commercial)[0]!.reason).toContain("no reviewed license");
+    // Higgsfield's plan route: the two reviewed picture models, by the names its CLI gives them.
+    expect(core.evaluateModels([{ role: "generation", model: "gpt_image_2_6", weights: "aurora-img-alpha" }], commercial)).toEqual([]);
+    expect(core.evaluateModels(using("nano_banana_3"), commercial)).toEqual([]);
+    expect(core.evaluateModels(using("seedream_5_5"), commercial)[0]!.reason).toContain("no reviewed license");
     expect(core.evaluateModels(using("Deepy"), commercial)).toHaveLength(1);
     expect(core.evaluateModels([], commercial)).toHaveLength(1);
     expect(core.evaluateModels([], { intent: "non-commercial", confirmations: [] })).toHaveLength(1);

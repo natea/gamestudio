@@ -149,6 +149,28 @@ All four load in three.js with GLTFLoader as one mesh with PBR materials. Meshy'
 
 The user chose **go, through the CLI** on the spike page (https://artifacts.stagehopper.app/a/nMhG56HHDTMck8PK). Pictures default to GPT Image 2.6, with Nano Banana 3 as the cheaper option. 3D defaults to Rodin, with Meshy 7.1 as the detailed option: the user rates Meshy best for 3D objects but notes it costs the most. Seedream and Hunyuan stay blocked.
 
+## Connecting the plan route to the studio (2026-12-30)
+
+State after pull request 1: the studio makes pictures with a Higgsfield **API key** (`HiggsfieldApiProvider`, Z-Image Turbo only, billed from the API balance). The provider for the route chosen on 2026-12-23, the **CLI with the plan's credits** (`HiggsfieldProvider`), is written and tested against a fake CLI, but the studio does not use it. This section connects it. Pictures only; 3D through Rodin and Meshy follows later.
+
+8. **Two routes, two maker ids.** The API-key route stays `higgsfield`. The CLI route is `higgsfield-plan`. A job records its maker, so a job sent on one route is always asked about on that route, even after the user switches. Each route keeps its job records in its own folder. Alternative: one id with a mode. Rejected: a switch mid-job would ask the wrong provider and lose a paid picture.
+
+9. **Connecting is a check, not a secret.** The studio never reads the CLI's token. "Connect" runs the CLI's `version` and `account status`; when both answer, the studio saves only that the plan route is on and which model to use. Not installed, not signed in and no credits each get their own message with the command to run (`higgsfield auth login`).
+
+10. **The user picks one picture model for the plan route**: GPT Image 2.6 (default) or Nano Banana 3 (cheaper). Both are in the licence table above as "Allow". They get `policy/models.json` entries matching the CLI's `job_type` names, `gpt_image_2_6` and `nano_banana_3`, and GPT Image's internal name `aurora-img-alpha`.
+
+11. **Paid, with the CLI's own estimate.** The provider declares `paid`, so nothing is sent without approval. Its health asks `generate cost <model>` (free, exact in the spike: 0.75 and 0.5 credits) and reports the price per picture in dollars at the plan's credit rate, and the credits left. The approval text shows the total for the chosen route.
+
+12. **Finishing.** These models return transparent sprites themselves, so the provider asks for `--background transparent` and only resizes on this computer. If a sprite comes back with no transparent pixel, the local cutout from the API route runs as a fallback. Style references are passed to the CLI as `--image-references`, as the spike did.
+
+13. **Settings.** The Higgsfield section offers both routes side by side: "With your plan (Higgsfield CLI)" and "With an API key". The pictures choice becomes WanGP, Higgsfield with your plan, or Higgsfield with an API key, limited to what is connected. Connecting a route selects it.
+
+### Real run (2026-12-31)
+
+After the user's go-ahead, the studio made one real sprite on the plan route with GPT Image 2.6 (Higgsfield CLI 1.2.5): approved on the game's asset list, ready in 19 seconds, 1024 × 1024, and current version 1 of the game's `hero` asset with `gpt_image_2_6` and `aurora-img-alpha` recorded. The credits went from 893.5 to 892.75, the 0.75 that `generate cost` estimated. The background came back fully clear from the model (63.5% of the pixels at alpha 0), so the local cutout did not run. The subject's own pixels are at alpha 250 to 254, not 255: invisible in a game, but a viewer that ignores transparency shows a dark halo.
+
+Not in this step: 3D models, a per-game spending limit, the actual charge per asset in the cost table, pinning a CLI version range.
+
 ## Open Questions
 
 - Should the studio offer Higgsfield's audio models too, or keep audio on WanGP only?

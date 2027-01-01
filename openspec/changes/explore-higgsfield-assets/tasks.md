@@ -29,3 +29,14 @@
 - [ ] 4.2 Higgsfield as a first-run option without WanGP. Verify: UI test that setup completes with Higgsfield only.
 - [ ] 4.3 Price on the approval button and dollars in the cost table; refusal messages with "Make again with WanGP". Verify: UI tests.
 - [ ] 4.4 install.md "Asset maker" section and make-a-game.md notes. Verify: follow the docs on a clean user account.
+
+## 5. Connect the plan route (CLI) to the studio
+
+Pull request 1 built the API-key route (Z-Image Turbo) with its own routing, local finishing, approval and Settings form. These tasks add the route chosen on 2026-12-23.
+
+- [x] 5.1 Provider: mark `HiggsfieldProvider` as paid with maker `higgsfield-plan`; report the price of one picture from `generate cost` and the credits left; resize on this computer, with the local cutout only when a sprite comes back opaque. Verify: provider tests against the fake CLI for the price, a resized picture and the cutout fallback.
+- [x] 5.2 Policy: add GPT Image 2.6 and Nano Banana 3 at Higgsfield to `policy/models.json`. Verify: policy test that both are allowed and another Higgsfield job type is not.
+- [x] 5.3 Studio: connect, check and remove the plan route; keep the model choice; three-way pictures choice; jobs stay with the maker that has them. Verify: studio tests for connect, not signed in, and a job that survives a switch of route.
+- [x] 5.4 Settings and Assets screens: both routes in the Higgsfield section, the model choice with its price, and the approval total for the chosen route. Verify: browser test with the fake CLI that connects, approves a sprite and sees it in the game.
+- [x] 5.5 `docs/install.md`: the plan route, the two models and what they cost. Verify: the steps match the screens.
+- [x] 5.6 One real sprite with the user's plan, after the user's go-ahead. Verify: the sprite is transparent, in the game, and the credits dropped by the estimate.

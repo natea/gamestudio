@@ -18,6 +18,7 @@ const ACTIVE: JobState[] = ["queued", "running", "disconnected"];
 const NOT_CONNECTED: Record<MakerId, string> = {
   wangp: "No WanGP computer is connected.",
   higgsfield: "Higgsfield is not connected",
+  "higgsfield-plan": "Higgsfield is not connected",
   elevenlabs: "ElevenLabs is not connected",
 };
 
