@@ -108,6 +108,10 @@ The service may use up to 32 GB of memory and gives way to other programs on the
 
 A Minecraft mod's build and tests run outside the service, one at a time, each with at most 10 GB of memory, 6 processor cores and the lowest priority. They end after 15 minutes at the latest. To see one while it runs: `systemctl --user list-units "gamestudio-mod-*"`.
 
+A mod that is played in the browser also runs outside the service, in four units: the game with at most 8 GB of memory and 4 processor cores, and its screen, its sound and the program that sends both with at most 4 GB and 3 cores each. To see them: `systemctl --user list-units "gamestudio-play-*"`. When the service stops or restarts, the game saves its world and ends.
+
+Playing from another computer needs a secure address, like [speaking](#speak-your-requests) does. The studio asks Tailscale for the certificate when it starts with the program for playing installed, so restart the service once after that download.
+
 ## Where keys and passwords are kept
 
 A server has no unlocked keychain, so the service keeps them in `~/.gamestudio/secrets.json`. Only the user it runs as can read that file, but it is not encrypted: anything else running as that user can read it too. They are never in a game's folder, the log or a backup. Settings says which place is in use.

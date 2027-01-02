@@ -51,8 +51,6 @@ export async function start(build: Build, command: string[], resources: (home: H
     : undefined;
   const home = new Home();
   const speech = process.env.GAMESTUDIO_SPEECH;
-  // Only speaking needs a secure page.
-  if (share?.name.endsWith(".ts.net") && speech) share.certificate = tailscaleCertificate(share.name, join(home.folder, "certificate"));
   const { ui, ...files } = await resources(home);
   const tools = home.tools(command);
   const studio = new Studio({
@@ -65,6 +63,9 @@ export async function start(build: Build, command: string[], resources: (home: H
     runner: (id, model) => makeRunner(id, { tools, model }),
   });
   await studio.start();
+  // Only speaking and playing a mod need a secure page. The certificate makes this computer's name public, so nobody gets one for nothing.
+  if (share?.name.endsWith(".ts.net") && (speech || studio.minecraft.isPlayable))
+    share.certificate = tailscaleCertificate(share.name, join(home.folder, "certificate"));
   const server = serveStudio(studio, ui, { port: Number(values.port ?? 0), share, token: home.linkKey(), label: values.label?.trim() });
   console.log(`Game Studio is running. Open this link, and keep it to yourself:\n\n  ${server.url}\n\nPress Ctrl+C to stop.`);
   if (server.shared)
@@ -72,9 +73,14 @@ export async function start(build: Build, command: string[], resources: (home: H
       `From your other Tailscale computers:\n\n  ${server.shared}\n\nWhoever has this link can do everything you can in the studio, with your coding agent's account.`,
     );
   if (!values["no-open"]) open(server.url);
-  const stop = () => {
-    studio.stop();
+  let stopping = false;
+  const stop = async () => {
+    // Asked a second time, it doesn't wait any longer.
+    if (stopping) process.exit(0);
+    stopping = true;
     server.stop();
+    // A game that is being played saves its world. A service manager gives the studio 20 seconds.
+    await Promise.race([studio.stop().catch((error) => console.error(error)), Bun.sleep(15000)]);
     process.exit(0);
   };
   process.on("SIGINT", stop);

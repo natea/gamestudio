@@ -46,10 +46,20 @@ export const STEPS: GuideStep[] = [
   {
     title: "Ask for a change",
     text: [
-      "Look at the pictures on the Play tab. They come from the real game. Then write what should be different, in your own words.",
+      "Look at the pictures on the Preview tab. They come from the real game. Then write what should be different, in your own words.",
       "If a change doesn't pass its tests, your last working version stays.",
     ],
     example: "Make the whistle work from twice as far away, and let it break after 50 uses.",
+  },
+  {
+    title: "Play it in the studio",
+    text: [
+      "On the Play tab, choose Play. The real game starts on the studio's computer, and you play it in the browser. You need nothing else for this, not even Minecraft. The first time, the studio asks before it downloads what it needs.",
+      "Click the picture to play. Now the mouse turns your view. Press Escape to pause and get the mouse back. To go on, click the picture again and choose Back to Game.",
+      "You are in a flat Creative world that belongs to this mod. Press E, choose the compass tab at the top right, and type your item's name to find it. What you build stays there. Fresh world deletes it and starts again.",
+      "You can ask for a change while you play. When it has passed its tests, the game restarts by itself with the new version, in the same world.",
+      "The game saves and stops when nobody has played for ten minutes, or when the computer gets too hot.",
+    ],
   },
   {
     title: "Give it its own look",
@@ -111,7 +121,7 @@ export const STEPS: GuideStep[] = [
       "CurseForge can list your mod publicly. People there check every file first. The studio asks CurseForge to hold the approved file until you release it yourself.",
       "Modrinth doesn't list mods publicly when AI wrote them, and the studio's agent writes the code. You can still use an unlisted page there: people with the link can download the mod, and search doesn't show it.",
       "You can't sell a mod. Minecraft's license says so. Don't start the mod's name with Minecraft, and say on its page that it isn't an official Minecraft product.",
-      "Use pictures from the real game on the mod's page, such as the ones on the Play tab. AI-made pictures aren't allowed on Modrinth, and CurseForge refuses misleading ones.",
+      "Use pictures from the real game on the mod's page, such as the ones on the Preview tab. AI-made pictures aren't allowed on Modrinth, and CurseForge refuses misleading ones.",
     ],
     example: "Get the mod ready for version 1.1.0: add it to the changelog, with what players will notice.",
   },

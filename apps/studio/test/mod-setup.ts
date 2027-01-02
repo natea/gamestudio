@@ -1,14 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { answerAgent, buildMod, DOWNLOADS, type ModWorkshop, SPACE_GB, testMod } from "@studio/minecraft";
+import { answerAgent, buildMod, DOWNLOADS, LiveGame, type ModWorkshop, PLAY_DOWNLOADS, SPACE_GB, testMod } from "@studio/minecraft";
+import { FakeStage } from "../../../packages/minecraft/test/fake-stage.ts";
 import { FakeStores } from "../../../packages/minecraft/test/fake-stores.ts";
 import { FakeGradle } from "../../../packages/minecraft/test/stand-ins.ts";
-import { studioFixture } from "./setup.ts";
+import { studioFixture, top } from "./setup.ts";
 
 /** The Minecraft tools without Java or Minecraft. */
 export class FakeWorkshop implements ModWorkshop {
   gradle = new FakeGradle();
   ready = true;
+  playable = true;
+  screen = new FakeStage();
+  live = new LiveGame(this.screen, join(top, "templates/play/world"), { everySeconds: 0.05 });
   supported = true;
   stage = "";
   error = "";
@@ -28,9 +32,13 @@ export class FakeWorkshop implements ModWorkshop {
       ready: this.supported && this.ready,
       stage: this.stage,
       error: this.error,
-      downloads: DOWNLOADS,
+      playable: this.supported && this.ready && this.playable,
+      downloads: this.ready ? PLAY_DOWNLOADS : DOWNLOADS,
       spaceGb: SPACE_GB,
     };
+  }
+  get isPlayable() {
+    return this.playable;
   }
   async start() {}
   async setup() {
@@ -39,9 +47,12 @@ export class FakeWorkshop implements ModWorkshop {
     await Bun.sleep(1500);
     this.stage = "";
     this.ready = true;
+    this.playable = true;
   }
   help = (root: string) => answerAgent(root, async (wanted) => ({ ok: true, text: `did ${wanted}` }), 10);
-  stop() {}
+  stop() {
+    return this.live.stop();
+  }
 }
 
 export const WISH = "Make a Minecraft mod that adds a fox whistle";
@@ -103,8 +114,8 @@ export async function modStudio(options: Parameters<typeof studioFixture>[0] = {
       if (!state.mod?.release) throw new Error(`No release: ${state.mod?.problem}`);
       return { id, release: state.mod.release };
     },
-    stop() {
-      made.stop();
+    async stop() {
+      await made.stop();
       stores.stop();
     },
   };

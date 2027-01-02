@@ -8,6 +8,7 @@ import {
   disclosures,
   findModFile,
   findOnModrinth,
+  type LiveGame,
   type ModFile,
   type ModRelease,
   type ModTest,
@@ -103,8 +104,8 @@ export interface Tools {
   share?: Share;
   /** The studio is about to restart, so nothing new begins by itself. */
   closing?: () => boolean;
-  /** For a mod: answers the agent's build and test commands, and the folder with the game's code. */
-  mod?: { help: (root: string) => () => void; reads?: () => string | undefined };
+  /** For a mod: answers the agent's build and test commands, the folder with the game's code, and the game on the Play tab. */
+  mod?: { help: (root: string) => () => void; reads?: () => string | undefined; live: LiveGame; playable: () => boolean };
 }
 
 /** What became of sending a mod to one store. */
@@ -250,6 +251,29 @@ export class OpenProject {
     rmSync(this.previewFolder, { recursive: true, force: true });
     renameSync(next, this.previewFolder);
     this.preview++;
+    // Whoever is playing the mod gets the version that just passed.
+    const file = this.playable;
+    if (file) void this.tools.mod?.live.replace(this.id, this.root, file);
+  }
+
+  /** The tested file, for the game on the Play tab. */
+  private get playable() {
+    const { shown } = this;
+    return shown && { path: join(this.previewFolder, shown.name), version: shown.version, sha512: shown.sha512 };
+  }
+
+  /** Starts the real game with the tested mod. It takes a while, so the page follows it through the project's state. */
+  play({ fresh = false } = {}) {
+    const { mod } = this.tools;
+    if (!mod) throw new core.StudioError("Only a Minecraft mod is played this way.");
+    if (!mod.playable()) throw new core.StudioError("Playing in the browser is not set up yet.");
+    if (!this.playable) throw new core.StudioError("There is no tested version to play yet.");
+    void mod.live.play(this.id, this.root, this.playable, { fresh });
+  }
+
+  stopPlaying() {
+    const live = this.tools.mod?.live;
+    if (live?.state()?.project === this.id) void live.stop();
   }
 
   /** First build of a new project, so there is always a state to return to. */
@@ -983,6 +1007,8 @@ export class OpenProject {
       loader: core.MINECRAFT.loader,
       fabricApi: core.MINECRAFT.fabricApi,
       shown: this.shown,
+      /** The game on the Play tab. Only one mod is played at a time, so it can be another one. */
+      live: this.tools.mod?.live.state() ?? null,
       nextVersion: nextVersion(this.root),
       problem: this.releaseProblem,
       uploads,

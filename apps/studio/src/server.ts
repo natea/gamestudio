@@ -3,6 +3,7 @@ import { join } from "node:path";
 import * as core from "@studio/core";
 import { isStore } from "@studio/minecraft";
 import { listen, type Share } from "@studio/playtest";
+import { isLive, type LiveLink, liveSockets, showLive } from "./live.ts";
 import type { Attachment, OpenProject } from "./project.ts";
 import { SetupNeeded, type Studio } from "./studio.ts";
 
@@ -31,8 +32,8 @@ export function serveStudio(
   const html = pageHtml(label);
   /** The same studio over HTTPS, without its key. */
   const secure = () => (server.securePort ? `https://${options.share!.name}:${server.securePort}/` : null);
-  const server: ReturnType<typeof listen> = listen(
-    async (request) => {
+  const server: ReturnType<typeof listen<LiveLink>> = listen<LiveLink>(
+    async (request, upgrade) => {
       const url = new URL(request.url);
       const host = request.headers.get("host")!;
       const origin = request.headers.get("origin");
@@ -41,6 +42,8 @@ export function serveStudio(
       // The only answer besides the page itself that needs no key.
       if (url.pathname === "/health" && request.method === "GET")
         return Response.json(studio.healthCheck(), { headers: { "cache-control": "no-store" } });
+      // Its address holds a key of its own, which only the studio's page is told. A frame and a WebSocket can't send the studio's key.
+      if (isLive(url.pathname)) return showLive(studio.minecraft.live, request, url, upgrade);
       if (!url.pathname.startsWith("/api/")) return page(html, url, ui, host.slice(0, host.lastIndexOf(":")));
       if (!allowed(request)) return Response.json({ error: "Open the studio from its own link." }, { status: 401 });
       try {
@@ -52,7 +55,7 @@ export function serveStudio(
         return Response.json({ error: "Something went wrong in the studio. The terminal it runs in has the details." }, { status: 500 });
       }
     },
-    { ...options, securePort: options.port && options.port + 1, maxRequestBodySize: 64 * 1048576, idleTimeout: 240 },
+    { ...options, securePort: options.port && options.port + 1, maxRequestBodySize: 64 * 1048576, idleTimeout: 240, sockets: liveSockets },
   );
   const link = (name: string) => `http://${name}:${server.port}/#${token}`;
   return {
@@ -171,13 +174,13 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   }
   if (parts[0] !== "projects") return Response.json({ error: "No such address." }, { status: 404 });
   const answer = () => projects(studio, request, url, parts, body);
-  // Stopping a change is always allowed. Everything else that is sent to a game changes it.
-  return get || parts[2] === "stop" ? answer() : studio.change(parts[1] ?? "", answer);
+  // Stopping a change or a mod that is being played is always allowed. Everything else that is sent to a game changes it.
+  return get || parts[2] === "stop" || (parts[2] === "play" && parts[3] === "stop") ? answer() : studio.change(parts[1] ?? "", answer);
 }
 
 /** What can be done with a mod. The rest is about store pages on itch.io, styles and selling, which only web games have. */
 const MOD_ACTIONS = new Set([
-  ...["ask", "attach", "stop", "restore", "rename", "license", "release", "store"],
+  ...["ask", "attach", "stop", "restore", "rename", "license", "release", "store", "play"],
   ...["plan", "remove", "generate", "cancel", "use", "upload", "size"],
 ]);
 
@@ -244,6 +247,10 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
       return done(project.attach(url.searchParams.get("name") ?? "file", await request.bytes()));
     case "stop":
       project.stop();
+      return done();
+    case "play":
+      if (parts[3] === "stop") project.stopPlaying();
+      else project.play({ fresh: body.fresh === true });
       return done();
     case "restore":
       if (!project.isMod) await project.restore(text("checkpoint"));

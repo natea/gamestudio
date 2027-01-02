@@ -140,6 +140,8 @@ It also needs systemd, which limits how much memory a mod's test may use.
 
 The first time you make a mod, the studio lists what it will download: Java, Gradle, Minecraft and Fabric, about 1 GB. It starts only when you agree, and needs 4 GB of free space. The tools go in `.gamestudio/minecraft`. If a download breaks off, choose **Try again**.
 
+To play a mod in the browser, the studio downloads one more program after you agree: [Selkies](https://github.com/selkies-project/selkies) 2.3.2, 48 MB, under the [Mozilla Public License 2.0](https://github.com/selkies-project/selkies/blob/main/LICENSE). It sends the game's picture and sound to your browser through the studio, and opens no port of its own. It was tried on a DGX Spark, where the graphics chip draws the game and packs the picture. Without such a chip the processor does both, and we have not tried that.
+
 To free that space again, run `chmod -R u+w ~/.gamestudio/minecraft && rm -r ~/.gamestudio/minecraft`. Your mods stay, and the studio asks before it downloads the tools again.
 
 See [Make a Minecraft mod](make-a-game.md#make-a-minecraft-mod) for the steps.

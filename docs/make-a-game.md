@@ -95,8 +95,23 @@ The studio can also make mods for Minecraft: Java Edition, with the [Fabric](htt
 The studio has its own guide for this, with what to click in Minecraft if you have never used mods. Choose **Open the guide** on the home page, or **Guide** in a mod.
 
 1. **Describe it.** Choose **Minecraft mod, with Fabric** and say what the mod adds, what happens when the player uses it, and how they get it. The first time, the studio lists what it has to download and waits for you to agree.
-2. **Look at the pictures.** Every version is tested on a Minecraft server and in the real game before you see it. The Play tab shows pictures from that test. Ask for changes in the conversation, as with a game. A change that fails its tests is undone.
-3. **Play it.** **Download the mod** on the Play tab gives you the tested file on the computer you are using. The tab also lists the Minecraft, Fabric loader and Fabric API versions it needs.
+2. **Look at the pictures.** Every version is tested on a Minecraft server and in the real game before you see it. The **Preview** tab shows pictures from that test. Ask for changes in the conversation, as with a game. A change that fails its tests is undone.
+3. **Play it in the browser.** Choose **Play** on the Play tab. See [Play a mod in the studio](#play-a-mod-in-the-studio).
+4. **Play it in your own Minecraft.** **Download the mod** on the Play tab gives you the tested file on the computer you are using. The tab also lists the Minecraft, Fabric loader and Fabric API versions it needs.
+
+### Play a mod in the studio
+
+The real game runs on the studio's computer, and the Play tab shows it with picture, sound, mouse and keyboard. You don't need Minecraft on the computer you sit at. The first time, the studio asks before it downloads the program that sends the picture, 48 MB.
+
+- **Play.** Choose **Play**, wait about 15 seconds, and click the picture. Now the mouse belongs to the game.
+- **Get the mouse back.** Press Escape. The game pauses. In full screen, hold Escape to leave. To go on, click the picture and choose **Back to Game**.
+- **Change it while you play.** Ask in the conversation. You keep playing the old version until the new one has passed its tests. Then the game saves, restarts and puts you back in the same world.
+- **The world.** Each mod has its own flat Creative world, with commands on. What you build stays. **Fresh world** deletes it after asking. When a version has fewer items or blocks than the one you played before, the world is copied first, because Minecraft drops what it doesn't know.
+- **When it crashes,** the tab shows what the game says about it. **Ask the agent to fix it** sends that to the coding agent.
+
+One mod can be played at a time. The game saves and stops after ten minutes without a key or the mouse, and when the computer gets too hot. Don't make pictures with WanGP on the same computer while you play: together they overheated a DGX Spark.
+
+From another computer, open the studio's secure address, the one that starts with `https`. Browsers don't give the mouse to a game on other pages. See [Use it from another computer](install.md#use-it-from-another-computer). Touch screens can't play.
 
 What to know:
 
