@@ -87,6 +87,8 @@ By eye all six can be told apart in the inventory, so the limits stay at 0.75 ke
 
 Testing new pictures in the real game took 40 to 50 seconds, for one picture or for two. The sword also passed at 32×32, from the same original and without credits.
 
+The user played the mod on their Mac and reported that all six look right in the hand, in the inventory and in the world.
+
 ## Risks / Trade-offs
 
 - [Thin subjects stay hard, even with better wording] → The check catches them, and 32×32 or a new picture is one click away.
