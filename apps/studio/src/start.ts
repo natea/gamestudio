@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildGame, makeRunner } from "@studio/agent-runner";
-import type { Resources } from "@studio/core";
+import { openProject, type Resources } from "@studio/core";
+import { askStudio } from "@studio/minecraft";
 import { playtestCommand, shareOn, tailscaleCertificate } from "@studio/playtest";
 import type { Build } from "./build.ts";
 import { chooseSecrets, Home } from "./home.ts";
@@ -33,10 +34,13 @@ export async function start(build: Build, command: string[], resources: (home: H
       version: { type: "boolean" },
       help: { type: "boolean" },
       playtest: { type: "string" },
+      "mod-build": { type: "string" },
     },
   });
   if (values.help) return console.log(HELP);
   if (values.version) return console.log(build.commit ? `${build.version} (${build.commit.slice(0, 7)})` : build.version);
+  if (values["mod-build"]) process.exit(await askStudio(values["mod-build"], "build"));
+  if (values.playtest && isMod(values.playtest)) process.exit(await askStudio(values.playtest, "playtest"));
   if (values.playtest) process.exit(await playtestCommand(values.playtest, (root) => buildGame(root)));
 
   const share = values.share
@@ -75,6 +79,14 @@ export async function start(build: Build, command: string[], resources: (home: H
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+}
+
+function isMod(root: string) {
+  try {
+    return openProject(root).kind === "minecraft";
+  } catch {
+    return false;
+  }
 }
 
 function open(url: string) {

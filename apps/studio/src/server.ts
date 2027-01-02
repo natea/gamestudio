@@ -1,9 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import * as core from "@studio/core";
+import { isStore } from "@studio/minecraft";
 import { listen, type Share } from "@studio/playtest";
 import type { Attachment, OpenProject } from "./project.ts";
-import type { Studio } from "./studio.ts";
+import { SetupNeeded, type Studio } from "./studio.ts";
 
 const escaped = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
 
@@ -152,6 +153,13 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
     studio.itch.signOut();
     return done();
   }
+  if (parts[0] === "minecraft" && !get) {
+    if (parts[1] === "setup") studio.setUpMinecraft();
+    else if (parts[1] === "token") await studio.setToken(body.store, text("token"));
+    else if (parts[1] === "forget") await studio.removeToken(body.store);
+    else return Response.json({ error: "No such address." }, { status: 404 });
+    return done();
+  }
   if (parts[0] === "limits" && !get) {
     studio.setLimits(body);
     return done();
@@ -168,6 +176,12 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   return get || parts[2] === "stop" ? answer() : studio.change(parts[1] ?? "", answer);
 }
 
+/** What can be done with a mod. The rest is about store pages on itch.io, styles and selling, which only web games have. */
+const MOD_ACTIONS = new Set([
+  ...["ask", "attach", "stop", "restore", "rename", "license", "release", "store"],
+  ...["plan", "remove", "generate", "cancel", "use", "upload", "size"],
+]);
+
 async function projects(studio: Studio, request: Request, url: URL, parts: string[], body: Record<string, unknown>): Promise<Response> {
   const done = (value: unknown = {}) => Response.json(value);
   const get = request.method === "GET";
@@ -175,13 +189,22 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
   if (!parts[1] && !get) {
     const engine = text("engine");
     if (engine && !Object.hasOwn(core.ENGINES, engine)) throw new core.StudioError("Choose Phaser or three.js.");
-    const project = await studio.create({
-      description: text("description"),
-      name: text("name") || undefined,
-      engine: (engine as core.Engine) || undefined,
-      intent: core.parseIntent(body.intent),
-    });
-    return done({ id: project.id });
+    const kind = text("kind");
+    if (kind && kind !== "web" && kind !== "minecraft") throw new core.StudioError("Choose a web game or a Minecraft mod.");
+    try {
+      const project = await studio.create({
+        description: text("description"),
+        name: text("name") || undefined,
+        engine: (engine as core.Engine) || undefined,
+        kind: (kind as core.Kind) || undefined,
+        intent: core.parseIntent(body.intent),
+      });
+      return done({ id: project.id });
+    } catch (error) {
+      // Not a problem yet: the page shows what will be downloaded, and the user decides.
+      if (error instanceof SetupNeeded) return done({ needs: "minecraft-setup" });
+      throw error;
+    }
   }
 
   const project = await studio.project(parts[1] ?? "");
@@ -190,19 +213,24 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
     if (!action) return done(await project.state());
     const path =
       action === "file"
-        ? project.file(parts[3]!, Number(parts[4]))
+        ? project.file(parts[3]!, Number(parts[4]), parts[5] === "pixel")
         : action === "kept"
           ? project.keptFile(parts[3]!)
           : action === "attachment"
             ? project.attachment(parts[3]!)
             : action === "picture"
               ? project.page.picture(parts[3]!)
-              : null;
+              : action === "mod"
+                ? project.modFile(parts[3]!)
+                : action === "released"
+                  ? project.releaseFile(parts[3]!)
+                  : null;
     // Never shown as a page, whatever the file contains.
     return path
       ? new Response(Bun.file(path), { headers: { "content-type": "application/octet-stream" } })
       : Response.json({ error: "No such file." }, { status: 404 });
   }
+  if (project.isMod && !MOD_ACTIONS.has(action ?? "")) throw new core.StudioError("That is for web games, and this is a Minecraft mod.");
   const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
   switch (action) {
     case "ask": {
@@ -219,7 +247,9 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
       project.stop();
       return done();
     case "restore":
-      await project.restore(text("checkpoint"));
+      if (!project.isMod) await project.restore(text("checkpoint"));
+      // A mod is tested again, which takes minutes. The conversation says how it went.
+      else follow(studio, project, () => project.restore(text("checkpoint")));
       return done();
     case "rename":
       await project.rename(text("name"));
@@ -250,12 +280,16 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
         const type = text("type") as core.AssetType;
         if (!core.TYPES.includes(type) || !text("description")) throw new core.StudioError("Give the asset a type and a description.");
         const current = core.loadManifest(project.root).assets.find((asset) => asset.id === text("id"));
+        // Only the agent knows which items and blocks there are.
+        if (project.isMod && !current)
+          throw new core.StudioError("Ask in the chat for a new item or block. Its picture then appears here.");
         const limits = { ...current?.limits, ...(body.limits as object) };
         core.planAssets(project.root, [{ id: text("id"), type, purpose: text("purpose"), description: text("description"), limits }]);
       });
       return done();
     case "remove":
-      await project.edit(`Removed ${text("id")}`, () => core.removeAsset(project.root, text("id")));
+      if (project.isMod) await project.removePicture(text("id"));
+      else await project.edit(`Removed ${text("id")}`, () => core.removeAsset(project.root, text("id")));
       return done();
     case "generate":
       project.generate(ids, text("note"), Array.isArray(body.references) ? body.references.map(String) : []);
@@ -264,15 +298,29 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
       await project.assets.cancel(text("job"));
       return done();
     case "use":
+      if (project.isMod) {
+        // Its test takes minutes and can wait for other work, so the page follows it through the project's state.
+        project.usePicture(text("id"), Number(body.version), body.anyway === true);
+        void studio.hold(project.id, () => project.testPictures()).catch((error) => console.error(error));
+        return done();
+      }
       await project.swap(`Changed the version of ${text("id")}`, () => core.useVersion(project.root, text("id"), Number(body.version)));
       return done();
+    case "size": {
+      const size = Number(body.size);
+      if (!project.isMod || (size !== 16 && size !== 32)) throw new core.StudioError("Choose 16×16 or 32×32.");
+      await project.resizePicture(text("id"), size, Number(body.version) || undefined);
+      void studio.hold(project.id, () => project.testPictures()).catch((error) => console.error(error));
+      return done();
+    }
     case "upload": {
       const id = url.searchParams.get("id") ?? "";
       const license = url.searchParams.get("license")?.trim();
       if (!license) throw new core.StudioError("Say what license the file has, or that you made it.");
       const data = await request.bytes();
       const originalName = (url.searchParams.get("name") ?? "file").slice(0, 200);
-      await project.swap(`Added your own file for ${id}`, () =>
+      const label = `Added your own file for ${id}`;
+      const add = () =>
         core.addVersion(project.root, id, data, {
           source: "user",
           date: new Date().toISOString(),
@@ -280,12 +328,22 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
           steps: [],
           license,
           originalName,
-        }),
-      );
+        });
+      if (project.isMod) {
+        await project.addPicture(id, label, add);
+        void studio.hold(project.id, () => project.testPictures()).catch((error) => console.error(error));
+      } else await project.swap(label, add);
       return done();
     }
+    case "license":
+      await project.license(text("license"), text("holder"));
+      return done();
     case "release":
-      return done(await project.release());
+      if (!project.isMod) return done(await project.release());
+      follow(studio, project, () => project.releaseMod(text("version")));
+      return done();
+    case "store":
+      return done(await store(studio, project, parts[3], parts[4] ?? "", body, text));
     case "publish": {
       const target = text("target");
       const version = text("version");
@@ -297,6 +355,47 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
     }
   }
   return Response.json({ error: "No such address." }, { status: 404 });
+}
+
+/** Starts work that takes minutes. The page follows it through the project's state. */
+function follow(studio: Studio, project: OpenProject, work: () => Promise<unknown>) {
+  if (project.isBusy) throw new core.StudioError("The mod is being changed right now. Wait for that to finish, or stop it.");
+  void studio.hold(project.id, work).catch((error) => {
+    if (!(error instanceof core.StudioError)) console.error(error);
+  });
+}
+
+/** A mod's pages on Modrinth and CurseForge. */
+async function store(
+  studio: Studio,
+  project: OpenProject,
+  name: string | undefined,
+  action: string,
+  body: Record<string, unknown>,
+  text: (name: string) => string,
+): Promise<object> {
+  if (!isStore(name) || !project.isMod) throw new core.StudioError("No such address.");
+  const options = studio.storeOptions(name);
+  if (action === "look" && name === "modrinth") return project.lookAtModrinth(text("project"), options);
+  if (action === "find" && name === "modrinth") {
+    await project.findUpload(options);
+    return {};
+  }
+  if (action !== "send") throw new core.StudioError("No such address.");
+  const wanted = {
+    project: text("project"),
+    name: text("name"),
+    confirm: text("confirm"),
+    waitForMe: body.waitForMe !== false,
+    disclosed: body.disclosed === true,
+    again: body.again === true,
+  };
+  const sent = await project.sendMod(name, wanted, options);
+  studio.rememberStore(
+    project.id,
+    name === "modrinth" ? { modrinth: wanted.project } : { curseforge: { id: wanted.project, name: wanted.name } },
+  );
+  return sent;
 }
 
 /** The game's store page. Work that opens a browser answers at once, and the screen follows it through the project's state. */

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import info from "../apps/studio/package.json";
 import { buildFacts } from "../apps/studio/src/build.ts";
 import { buildUi } from "../apps/studio/src/ui.ts";
+import { SOURCES } from "./vendor-skills.ts";
 
 const top = join(import.meta.dir, "..");
 const all = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "windows-x64"];
@@ -17,7 +18,14 @@ const facts = { GAMESTUDIO_COMMIT: commit, GAMESTUDIO_BUILT: built };
 const ui = join(out, ".ui");
 await buildUi(ui);
 const files: Record<string, string> = {};
-for (const [name, folder] of Object.entries({ templates: join(top, "templates"), skills: join(top, "vendor/gamedev-skills"), ui }))
+const packed = {
+  templates: join(top, "templates"),
+  skills: join(top, "vendor/gamedev-skills"),
+  "minecraft-skills": join(top, "vendor/minecraft-skills"),
+  "studio-skills": join(top, "skills"),
+  ui,
+};
+for (const [name, folder] of Object.entries(packed))
   for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name);
@@ -34,10 +42,12 @@ const license = (name: string) => {
   if (!file) throw new Error(`${name} has no license file.`);
   return `${name}\n\n${readFileSync(join(folder, file), "utf8").trim()}`;
 };
+const minecraft = SOURCES.find((source) => source.name === "minecraft-skills")!;
 const notices = [
   "Game Studio includes the software below. Bun's own notices are at https://bun.com/docs/project/license.",
   ...["preact", "three"].map(license),
   `Game-building guides\n\n${readFileSync(join(top, "vendor/gamedev-skills/NOTICE"), "utf8").trim()}`,
+  `Minecraft guides, from ${minecraft.repo} at ${minecraft.commit}\n\n${readFileSync(join(top, "vendor/minecraft-skills/LICENSE"), "utf8").trim()}`,
 ].join(`\n\n${"-".repeat(70)}\n\n`);
 
 for (const target of targets) {
@@ -69,11 +79,11 @@ for (const target of targets) {
     recursive: true,
     filter: (path) => !/__pycache__|[\\/]tests$/.test(path),
   });
-  const packed = Bun.spawnSync(
+  const archive = Bun.spawnSync(
     ["tar", ...(process.platform === "darwin" ? ["--no-xattrs", "--no-mac-metadata"] : []), "-czf", `${name}.tar.gz`, name],
     { cwd: out, env: { ...process.env, COPYFILE_DISABLE: "1" } },
   );
-  if (packed.exitCode) throw new Error(`${target}: ${packed.stderr}`);
+  if (archive.exitCode) throw new Error(`${target}: ${archive.stderr}`);
   console.log(`${name}.tar.gz  ${(Bun.file(join(out, `${name}.tar.gz`)).size / 1048576).toFixed(0)} MB`);
 }
 rmSync(ui, { recursive: true, force: true });

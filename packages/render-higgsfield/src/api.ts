@@ -301,8 +301,8 @@ const said = ({ detail, code }: Answer) =>
 
 /** What to draw, short enough for the model. The description is shortened first, never the rules or the wanted change. */
 function words(request: RenderRequest) {
-  const { type = "image", description = request.prompt, note } = request.asset ?? {};
-  const rules = ASK[type] ?? "";
+  const { type = "image", description = request.prompt, note, ask } = request.asset ?? {};
+  const rules = ask ?? ASK[type] ?? "";
   const change = note ? ` ${note.trim().slice(0, 250).replace(/\.?$/, ".")}` : "";
   const room = PROMPT - rules.length - change.length - 2;
   return `${description.trim().slice(0, room).replace(/\.?$/, ".")}${change} ${rules}`;

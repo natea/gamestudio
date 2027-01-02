@@ -4,12 +4,13 @@ import { Problem, useAction } from "./bits.tsx";
 
 export const GUIDE = "https://github.com/natea/gamestudio/blob/main/docs";
 
-/** The parts of Settings. The first four are services that do work for the games. */
+/** The parts of Settings. The first five do work for the games. */
 export const SECTIONS = [
   ["agent", "Coding agent"],
   ["wangp", "WanGP"],
   ["higgsfield", "Higgsfield"],
   ["elevenlabs", "ElevenLabs"],
+  ["minecraft", "Minecraft mods"],
   ["making", "How games are made"],
   ["studio", "This studio"],
   ["about", "About"],
@@ -216,6 +217,10 @@ export function serviceStanding(state: StudioState, section: Section): Standing 
   if (section === "agent") return jobs(state)[0]!.standing;
   if (section === "wangp") return of(state.host);
   if (section === "elevenlabs") return of(state.elevenlabs);
+  if (section === "minecraft") {
+    const { ready, stage, error } = state.minecraft;
+    return ready ? "ready" : stage ? "checking" : error ? "broken" : "missing";
+  }
   if (section !== "higgsfield") return null;
   const ways = [state.higgsfieldPlan, state.higgsfield].filter((one) => one !== null).map(of);
   return (["ready", "checking", "broken"] as const).find((one) => ways.includes(one)) ?? "missing";
@@ -223,6 +228,10 @@ export function serviceStanding(state: StudioState, section: Section): Standing 
 
 /** "Used for music and 3D models", or what the service could be used for. */
 export function usedFor(state: StudioState, section: Section): string {
+  if (section === "minecraft") {
+    const { ready, stage, error, supported } = state.minecraft;
+    return ready ? "Ready" : stage ? "Setting up" : error ? "Setup failed" : supported ? "Optional, not set up" : "Not on this computer";
+  }
   const uses = jobs(state)
     .filter((job) => job.section === section && job.maker)
     .map((job) => job.use);

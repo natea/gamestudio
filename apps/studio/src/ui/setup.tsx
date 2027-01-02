@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { post, type StudioState } from "./api.ts";
 import { Problem, useAction, when } from "./bits.tsx";
 import { Checklist, GUIDE, Mark, SECTIONS, type Section, serviceStanding, usedFor } from "./checklist.tsx";
+import { MinecraftSettings } from "./mod.tsx";
 
 /** A service's fields, with what to know about it beside them, or below where there is no room. */
 const Service = ({ children, about }: { children: ComponentChildren; about: ComponentChildren }) => (
@@ -240,7 +241,8 @@ export function HiggsfieldPlanForm({ state, refresh }: { state: StudioState; ref
         ) : (
           <ol class="steps">
             <li>
-              Install the program from <Away to="https://higgsfield.ai">higgsfield.ai</Away> on the studio's computer.
+              Install the program from <Away to="https://higgsfield.ai/cli">higgsfield.ai/cli</Away> on the studio's computer. You don't
+              need the skills that page also offers.
             </li>
             <li>
               Run <code>higgsfield auth login</code> in a terminal there, once.
@@ -879,7 +881,11 @@ const About = () => (
       <a href="https://github.com/gamedev-skills/awesome-gamedev-agent-skills" target="_blank" rel="noreferrer">
         awesome-gamedev-agent-skills
       </a>{" "}
-      (Apache 2.0).
+      (Apache 2.0), and the ones for Minecraft mods from{" "}
+      <a href="https://github.com/Jahrome907/minecraft-agent-skills" target="_blank" rel="noreferrer">
+        minecraft-agent-skills
+      </a>{" "}
+      (MIT). Game Studio is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.
     </p>
   </div>
 );
@@ -917,6 +923,7 @@ export function Settings({
     wangp: <HostForm state={state} refresh={refresh} />,
     higgsfield: <Higgsfield state={state} refresh={refresh} />,
     elevenlabs: <ElevenLabsForm state={state} refresh={refresh} />,
+    minecraft: <MinecraftSettings state={state} refresh={refresh} />,
     making: <Making state={state} refresh={refresh} />,
     studio: <ThisStudio state={state} />,
     about: <About />,

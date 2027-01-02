@@ -1,0 +1,7 @@
+{
+  "name": "{{ID}}",
+  "private": true,
+  "scripts": {
+    "build": "mod-build"
+  }
+}

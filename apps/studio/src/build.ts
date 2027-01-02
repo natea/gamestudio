@@ -11,7 +11,7 @@ export interface Build {
 }
 
 /** Everything that ends up in the packaged program. */
-export const SOURCES = ["apps", "packages", "templates", "vendor", "plugins", "scripts", "package.json", "bun.lock"];
+export const SOURCES = ["apps", "packages", "templates", "vendor", "skills", "plugins", "scripts", "package.json", "bun.lock"];
 
 const git = (top: string, ...args: string[]) => {
   const run = Bun.spawnSync(["git", ...args], { cwd: top, stdout: "pipe", stderr: "ignore" });

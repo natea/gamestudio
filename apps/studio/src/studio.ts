@@ -17,13 +17,14 @@ import {
 } from "@studio/agent-runner";
 import * as core from "@studio/core";
 import { ItchPage } from "@studio/itch-page";
+import { isStore, type ModWorkshop, STORES, type StoreId, type StoreOptions, Workshop } from "@studio/minecraft";
 import { canShowWindow, findChrome, playtest, type Share } from "@studio/playtest";
 import { ElevenLabsProvider } from "@studio/render-elevenlabs";
 import { HiggsfieldApiProvider, HiggsfieldProvider, type Runner } from "@studio/render-higgsfield";
 import { checkAddress, WanGPProvider } from "@studio/render-wangp";
 import type { Build } from "./build.ts";
 import { type Home, keychain, type SavedModel, type SecretStore, type SecretsPlace, type Settings } from "./home.ts";
-import { OpenProject } from "./project.ts";
+import { hasPictures, OpenProject } from "./project.ts";
 import { Speech } from "./speech.ts";
 
 export interface StudioOptions {
@@ -54,6 +55,10 @@ export interface StudioOptions {
   speech?: string;
   /** How often the graphics computer is checked. */
   hostSeconds?: number;
+  /** Tests can supply a stand-in for the Minecraft tools. */
+  minecraft?: ModWorkshop;
+  /** Tests can supply the addresses of stand-ins for the stores. */
+  stores?: Partial<Record<StoreId, { api: string; seconds?: number }>>;
   /** Tests can say whether a browser window could be seen here. */
   canShowWindow?: boolean;
 }
@@ -67,6 +72,12 @@ const realChecks: Checks = {
     return playtest(isProject ? built : folder, isProject ? { out: join(folder, ".playtest") } : {});
   },
 };
+
+/** A mod was asked for before the Minecraft tools were set up. The page then asks the user. */
+export class SetupNeeded extends core.StudioError {}
+
+const tokenName = (store: StoreId) => `${store} token`;
+const MINECRAFT_WORK = "minecraft tools";
 
 /** A nightly backup that is this old was missed. */
 const BACKUP_HOURS = 36;
@@ -117,6 +128,9 @@ export class Studio {
   private held = new Map<string, number>();
   private drainUntil = 0;
   readonly itch: ItchPage;
+  readonly minecraft: ModWorkshop;
+  private tokens = new Map<StoreId, string>();
+  private tokenNote = "";
   readonly speech: Speech | null;
 
   constructor(private options: StudioOptions) {
@@ -124,10 +138,16 @@ export class Studio {
     this.secrets = options.secrets ?? keychain;
     this.speech = options.speech ? new Speech(options.speech) : null;
     this.itch = options.itch ?? new ItchPage({ profile: options.home.itchBrowser });
+    this.minecraft = options.minecraft ?? new Workshop({ folder: join(options.home.folder, "minecraft"), resources: options.resources });
   }
 
   async start() {
     await this.connect();
+    void this.minecraft.start().catch((error) => console.error(error));
+    for (const store of Object.keys(STORES) as StoreId[]) {
+      const token = await this.secrets.get(tokenName(store)).catch(() => null);
+      if (token) this.tokens.set(store, token);
+    }
     const higgsfieldKey = await this.secrets.get(HIGGSFIELD).catch(() => null);
     if (higgsfieldKey) {
       this.higgsfield = this.makeHiggsfield(higgsfieldKey);
@@ -156,7 +176,8 @@ export class Studio {
     // A game with an asset still being made is opened at once, so the asset enters it without anyone looking at the game.
     for (const { root } of core.listProjects(this.settings.projects)) {
       const { active } = new core.AssetService(root, () => null);
-      if (active.length) void this.project(basename(root)).catch((error) => console.error(error));
+      // So is a mod with a picture that still has to be tested.
+      if (active.length || hasPictures(root)) void this.project(basename(root)).catch((error) => console.error(error));
     }
     let busy = false;
     this.timer = setInterval(async () => {
@@ -185,6 +206,7 @@ export class Studio {
     if (this.timer) clearInterval(this.timer);
     if (this.hostTimer) clearInterval(this.hostTimer);
     for (const project of this.open.values()) project.close();
+    this.minecraft.stop();
   }
 
   /** The studio will restart as soon as nothing is being changed, so nothing new may begin. */
@@ -215,6 +237,7 @@ export class Studio {
     const ids = new Set([...this.held.keys(), ...[...this.open].filter(([, project]) => project.isBusy).map(([id]) => id)]);
     return [...ids].map((id) => {
       const project = this.open.get(id);
+      if (id === MINECRAFT_WORK) return { name: "The Minecraft tools", doing: this.minecraft.state().stage || "Starting" };
       return { name: project ? core.openProject(project.root).name : "A new game", doing: project?.doing || "Starting" };
     });
   }
@@ -595,12 +618,61 @@ export class Studio {
     this.options.home.save(this.settings);
   }
 
+  /** Keeps a store's token with the other secrets. It is never shown again. An empty one is refused. */
+  async setToken(store: unknown, token: string) {
+    if (!isStore(store)) throw new core.StudioError("Choose Modrinth or CurseForge.");
+    if (!/^[\x21-\x7e]{8,400}$/.test(token))
+      throw new core.StudioError(`That is not a whole ${STORES[store].name} token. Paste it as it is.`);
+    this.tokenNote = "";
+    await this.secrets.set(tokenName(store), token).catch(() => {
+      this.tokenNote = "This computer has no keychain the studio can use, so you will need to paste the token again next time.";
+    });
+    this.tokens.set(store, token);
+  }
+
+  async removeToken(store: unknown) {
+    if (!isStore(store)) throw new core.StudioError("Choose Modrinth or CurseForge.");
+    this.tokens.delete(store);
+    await this.secrets.set(tokenName(store), null);
+  }
+
+  /** What an upload needs. Only the upload itself gets the token. */
+  storeOptions(store: StoreId): StoreOptions {
+    const token = this.tokens.get(store);
+    if (!token) throw new core.StudioError(`Save your ${STORES[store].name} token in Settings first.`);
+    return { token, ...this.options.stores?.[store] };
+  }
+
+  rememberStore(project: string, page: { modrinth?: string; curseforge?: { id: string; name: string } }) {
+    this.settings.stores = { ...this.settings.stores, [project]: { ...this.settings.stores?.[project], ...page } };
+    this.options.home.save(this.settings);
+  }
+
+  /** Downloads the Minecraft tools. Only ever called because the user agreed to the list on the page. */
+  setUpMinecraft() {
+    const now = this.minecraft.state();
+    if (!now.supported) throw new core.StudioError(now.reason);
+    if (now.stage || now.ready) return;
+    void this.change(MINECRAFT_WORK, () => this.minecraft.setup()).catch((error) => console.error(error));
+  }
+
+  /** The studio's own files, with the game's code once it is there. */
+  private get resources(): core.Resources {
+    return { ...this.options.resources, minecraftCode: this.minecraft.code };
+  }
+
   async create(request: core.NewProject) {
+    const kind = core.chooseKind(request);
+    if (kind === "minecraft") {
+      const { supported, reason, ready } = this.minecraft.state();
+      if (!supported) throw new core.StudioError(reason);
+      if (!ready) throw new SetupNeeded("The Minecraft tools have to be set up once before the first mod.");
+    }
     const agent = await this.checkAgent();
     if (!agent.ready) throw new core.StudioError(agent.reason);
-    if (!findChrome() && !this.options.checks)
+    if (kind === "web" && !findChrome() && !this.options.checks)
       throw new core.StudioError("Chrome, Edge or Chromium is needed to test games. Install one and try again.");
-    const { root } = await core.createProject(this.settings.projects, this.options.resources, request);
+    const { root } = await core.createProject(this.settings.projects, this.resources, { ...request, kind });
     const project = await this.project(basename(root));
     void project.begin().catch((error) => console.error(error));
     return project;
@@ -611,8 +683,9 @@ export class Studio {
     if (found) return found;
     const listed = core.listProjects(this.settings.projects).find((one) => basename(one.root) === id);
     if (!listed) throw new core.StudioError("There is no project with that name.");
-    core.refreshInstructions(listed.root, this.options.resources);
-    core.installGuidance(listed.root, this.options.resources);
+    core.refreshInstructions(listed.root, this.resources);
+    core.installGuidance(listed.root, this.resources);
+    const isMod = listed.info.kind === "minecraft";
     const project = new OpenProject(listed.root, {
       agent: () => ({
         id: this.agentId,
@@ -620,8 +693,9 @@ export class Studio {
         runner: this.runner(),
         server: this.settings.models?.[this.agentId]?.server?.address,
       }),
-      guidance: () => core.installGuidance(listed.root, this.options.resources),
-      checks: this.options.checks ?? realChecks,
+      guidance: () => core.installGuidance(listed.root, this.resources),
+      checks: isMod ? this.minecraft.checks : (this.options.checks ?? realChecks),
+      mod: isMod ? { help: (root) => this.minecraft.help(root), reads: () => this.minecraft.code } : undefined,
       provider: (type, has) => this.maker(type, has),
       limits: () => ({ repairs: this.settings.repairs, minutes: this.settings.minutes }),
       makeAssets: () => this.settings.askBeforeMaking !== true,
@@ -670,11 +744,19 @@ export class Studio {
       limits: { repairs, minutes, askBeforeMaking: askBeforeMaking === true },
       itch: itch ?? {},
       itchSignedIn: this.itch.remembered,
+      minecraft: {
+        ...this.minecraft.state(),
+        /** Whether a token is saved. The tokens themselves never leave the studio. */
+        tokens: { modrinth: this.tokens.has("modrinth"), curseforge: this.tokens.has("curseforge") },
+        tokenNote: this.tokenNote,
+      },
+      stores: this.settings.stores ?? {},
       folder: projects,
       projects: core.listProjects(projects).map(({ root, info }) => ({
         id: basename(root),
         name: info.name,
-        dimension: info.dimension,
+        kind: info.kind,
+        what: info.kind === "web" ? info.dimension : `Minecraft ${info.minecraft.version} mod`,
         intent: info.intent,
         created: info.created,
       })),
