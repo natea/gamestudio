@@ -68,7 +68,7 @@ test("in the browser: name a model, and moving to another server starts a new co
 
   const user = await openStudio(made.server.url);
   ends.push(() => user.page.close());
-  await user.click("Settings and about");
+  await user.click("Settings");
   await user.until("the model form", `document.querySelector('[data-test=model-name]')`);
   await user.fill("[data-test=model-name]", "sonnet");
   await user.click("Save model");
@@ -83,4 +83,56 @@ test("in the browser: name a model, and moving to another server starts a new co
   await project.ask("Slower");
   expect(made.agent.sessions.at(-1)).toBeUndefined();
   expect((await project.state()).messages.map((one) => one.text).join()).toContain("Claude Code continues with another model");
+}, 60000);
+
+test("in the browser: choose a model from the agent's own list, type another, and go back to the default", async () => {
+  const made = await fixture();
+  made.agent.offers = [
+    { name: "opus", label: "Opus 5.6", about: "For complex work", isDefault: true },
+    { name: "haiku", label: "Haiku 5.5", about: "Fastest for quick answers" },
+  ];
+  const user = await openStudio(made.server.url);
+  ends.push(() => user.page.close());
+  const saved = () => made.home.load().models?.claude?.model;
+  const savedAs = async (name?: string) => {
+    for (let i = 0; i < 50 && saved() !== name; i++) await Bun.sleep(100);
+    expect(saved()).toBe(name);
+  };
+  const shows = (value: string) =>
+    user.until(`the menu at "${value}"`, `document.querySelector('[data-test=model-menu]')?.value === ${JSON.stringify(value)}`);
+  await user.click("Settings");
+  await shows("");
+  const menu = await user.page.evaluate<string[]>(
+    "[...document.querySelectorAll('[data-test=model-menu] option')].map((one) => one.innerText)",
+  );
+  expect(menu).toEqual([
+    "Claude Code's own default (now Opus 5.6)",
+    "Opus 5.6: For complex work",
+    "Haiku 5.5: Fastest for quick answers",
+    "Other: type a name",
+  ]);
+
+  await user.fill("[data-test=model-menu]", "haiku");
+  await user.click("Save model");
+  await savedAs("haiku");
+  await shows("haiku");
+
+  await user.fill("[data-test=model-menu]", "type a name");
+  await user.fill("[data-test=model-name]", "claude-opus-4-8");
+  await user.click("Save model");
+  await savedAs("claude-opus-4-8");
+  // A name that isn't in the list is still shown.
+  await shows("type a name");
+  await user.until("the typed name", `document.querySelector('[data-test=model-name]')?.value === "claude-opus-4-8"`);
+
+  await user.fill("[data-test=model-menu]", "");
+  await user.click("Save model");
+  await savedAs(undefined);
+
+  // Too many for a menu: a field that searches them. Check again asks for the list anew.
+  made.agent.offers = Array.from({ length: 300 }, (_, i) => ({ name: `maker/model-${i}`, label: `maker/model-${i}` }));
+  await user.click("Check again");
+  await user.see("Type to search 300 models.");
+  expect(await user.page.evaluate("document.querySelector('[data-test=model-name]').list.options.length")).toBe(300);
+  expect(user.errors).toEqual([]);
 }, 60000);

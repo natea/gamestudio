@@ -39,6 +39,7 @@
 - [x] 4b.2 Let OpenCode use the user's own model server, with the key in the keychain and the context asked from the server
 - [x] 4b.3 Run OpenCode with `--standalone`, because its background service ignores the studio's rules and model
 - [x] 4b.4 Settings: a model for the chosen agent, with the server's fields for OpenCode
+- [x] 4b.5 Settings: choose from the models Claude Code, Codex and OpenCode list for the account, and type a name when there is no list
 
 ## 5. Docs
 

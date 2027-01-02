@@ -89,6 +89,7 @@ test("the user chooses ElevenLabs for music in Settings, confirms the limits on 
   const user = await openStudio(made.server.url);
   ends.push(() => user.page.close());
   await user.click("No WanGP");
+  await user.click("ElevenLabs");
   for (const said of [
     "Music needs a paid ElevenLabs plan.",
     "not shared as standalone tracks or as a music library",
@@ -109,7 +110,7 @@ test("the user chooses ElevenLabs for music in Settings, confirms the limits on 
   await user.until("the music choice", "document.querySelector('[data-test=music]')?.value === 'wangp'");
   await user.fill("[data-test=music]", "elevenlabs");
   await until("the choice", () => studio.state().music === "elevenlabs");
-  await user.click("Close");
+  await user.click("← Back to your games");
 
   agent.next = ({ root }) =>
     writeFileSync(

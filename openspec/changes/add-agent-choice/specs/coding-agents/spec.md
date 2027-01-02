@@ -70,6 +70,21 @@ The system SHALL let the user name the model each agent uses, and SHALL use the 
 - **WHEN** the user names a model for Claude Code and asks for a change
 - **THEN** Claude Code runs with that model, and the other agents' choices are unchanged
 
+### Requirement: Offer the models an agent lists
+The system SHALL offer the models the chosen agent lists for the signed-in account, SHALL send no request to a model to get that list, and SHALL always let the user type a name instead. When an agent gives no list, the system SHALL show the field for a name and keep the saved choice working.
+
+#### Scenario: Choose from the list
+- **WHEN** the user opens Settings while Claude Code or Codex is chosen and ready
+- **THEN** its models are in a menu, with the agent's own default first
+
+#### Scenario: Very many models
+- **WHEN** OpenCode lists hundreds of models
+- **THEN** typing part of a name searches them
+
+#### Scenario: The list can't be read
+- **WHEN** an update changes how an agent lists its models
+- **THEN** the user can still type a name, sees no error, and games keep building with the saved model
+
 ### Requirement: Use the user's own model server
 The system SHALL let OpenCode use a model on a server the user names that speaks the OpenAI API. It SHALL check before each request that the server answers and has the model, and SHALL NOT use any other model when it doesn't. An unencrypted address on a private network SHALL need the user's confirmation.
 

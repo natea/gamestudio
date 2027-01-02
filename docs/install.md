@@ -26,15 +26,15 @@ Games are saved in the `Games` folder in your home folder. Settings are in `.gam
 
 ## Choose a coding agent
 
-The coding agent writes and repairs the games. Install one of these and sign in to it once in a terminal. The studio never asks for or stores the agent's keys.
+The coding agent writes and repairs the games. Install one of these and sign in to it once in a terminal. The studio never asks for or stores the agent's keys. [Set up the coding agents](coding-agents.md) has every command, also for a server without a screen.
 
 | Agent | Get it | Sign in | Tested with |
 | --- | --- | --- | --- |
 | [Claude Code](https://claude.com/claude-code) | from its site | run `claude` and sign in | 2.1.350 |
 | [Codex](https://developers.openai.com/codex/cli) | from its site | run `codex login` | 0.177.4 |
 | [OpenCode](https://opencode.ai) | from its site | run `opencode auth login` and choose a provider | 2.4.5 |
-| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | from its site | run `gemini` and sign in with Google, or set `GEMINI_API_KEY` | 0.47.0 |
-| Grok Build | from its site (installs `grok-build`) | run `grok-build agent login`, or set `GROK_BUILD_API_KEY`. Its default model must be one your plan includes, such as a Grok model | 2026.12.15 |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | from its site | a paid API key in `GEMINI_API_KEY`, or a company Code Assist license. Personal Google plans no longer work with it | 0.47.0 |
+| [Grok Build](https://docs.grok.com/build) | the desktop app from its site, which has the `grok-build` command | run `grok-build agent login`, or set `GROK_BUILD_API_KEY`. Its default model must be one your plan includes, such as a Grok model | 2026.12.15 |
 
 On its first start the studio chooses the first agent in this list that is ready. Change it in **Settings**, **Coding agent**, which shows whether each one is installed and signed in, and how to fix it if not. Claude Code is the agent the studio is tested with most. Gemini CLI has not yet been run end to end with the studio.
 
@@ -44,7 +44,13 @@ Switching to another agent starts a new conversation for each game the next time
 
 ### Choose its model
 
-Each agent uses its own default model until you name another under it in **Settings**, **Coding agent**. The studio passes the name on as you typed it.
+Each agent uses its own default model until you choose another under it in **Settings**, **Coding agent**.
+
+- **Claude Code and Codex** show a menu of the models your account has. Getting the list sends no request to a model. Choose **Other** to type a name that isn't in it.
+- **OpenCode** lists every model of every provider you signed in to, often hundreds. Type part of a name to search them.
+- **Gemini CLI and Grok Build** have a field for the model's name.
+
+If an agent can't give its list, you get the field too. The studio passes a name on as you typed it.
 
 OpenCode can also use a model on your own server, so building games costs nothing per request. Any server with an OpenAI-style API works, such as vLLM, SGLang, LM Studio or Ollama:
 
@@ -75,7 +81,7 @@ ElevenLabs can make a game's sound effects on its own computers, so they need no
 1. Pick a plan at ElevenLabs. A game you sell needs a paid plan. The free plan works only for games set to **Never sell it**: see the free plan rule below.
 2. Make an API key at [elevenlabs.io](https://elevenlabs.io/app/developers/api-keys). If you limit what the key may do, give it access to **Sound Effects** and **User**. You can also give the key a credit limit there, which Game Studio does not have.
 3. In Game Studio, open Settings, paste the key under **ElevenLabs** and choose **Connect**. The studio checks the key without spending credits, then shows your plan and the credits left. The key is saved in your system's keychain, never in a game or a settings file.
-4. **Sound effects are made by** is now set to ElevenLabs. You can set it back to WanGP at any time. **Remove key** deletes the key and sends sound effects back to WanGP.
+4. In the list at the top, **Sound effects** is now set to ElevenLabs. You can set it back to WanGP at any time. **Disconnect** deletes the key and sends sound effects back to WanGP.
 
 What to know before you use it:
 
@@ -90,7 +96,7 @@ What to know before you use it:
 ElevenLabs can make a game's music too, with the same key. It is off until you choose it, because a music track costs far more credits than a sound effect.
 
 1. You need a **paid** ElevenLabs plan. The free plan has no access to music, so the choice does not appear with a free plan's key, and sound effects keep working as before. If you limit what your key may do, give it access to **Music** as well.
-2. In Settings, under **ElevenLabs**, set **Music is made by** to ElevenLabs.
+2. In the list at the top of Settings, set **Music** to ElevenLabs.
 3. On a game's Assets tab, the line at the top says how many tracks and how many seconds of music ElevenLabs will make. Nothing is made until you approve it.
 
 What to know before you use it:
@@ -108,7 +114,7 @@ Higgsfield makes pictures, sprites and textures on its own computers, so you nee
 **With your plan.** This reaches the better models and spends your plan's credits.
 
 1. Install the Higgsfield program from [higgsfield.ai/cli](https://higgsfield.ai/cli) and run `higgsfield auth login` in a terminal once. You don't need the skills that page also offers. The studio never sees that sign-in.
-2. In Settings, under "With your plan", press Connect. The studio shows the price of one picture and the credits you have left.
+2. In Settings, **Higgsfield**, choose **With your plan** and then **Connect**. The studio shows the price of one picture and the credits you have left.
 3. Choose the picture model:
 
 | Model | About, per picture |

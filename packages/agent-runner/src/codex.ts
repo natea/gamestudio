@@ -1,5 +1,5 @@
 import { CliRunner, type RunnerOptions, type Stream, toolFrom } from "./cli.ts";
-import type { AgentRun } from "./runner.ts";
+import type { AgentModel, AgentRun } from "./runner.ts";
 
 /**
  * Codex can't refuse single paths or commands, so its limit is the sandbox: it may write inside the game's folder only, with no
@@ -14,6 +14,14 @@ export class CodexRunner extends CliRunner {
     if (this.env.OPENAI_API_KEY) return true;
     const run = await this.ask("login", "status");
     return run.code === 0 && /logged in/i.test(`${run.out}\n${run.err}`) && !/not logged in/i.test(`${run.out}\n${run.err}`);
+  }
+
+  protected async listModels(): Promise<AgentModel[]> {
+    type Listed = { slug: string; display_name: string; description?: string; visibility?: string };
+    const { models } = JSON.parse((await this.ask("debug", "models")).out) as { models: Listed[] };
+    return models
+      .filter((one) => one.visibility === "list")
+      .map((one) => ({ name: one.slug, label: one.display_name, about: one.description }));
   }
 
   protected start(options: AgentRun) {

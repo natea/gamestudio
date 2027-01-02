@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type AgentId, type AgentRun, type AgentRunner, agentInfo } from "@studio/agent-runner";
+import { type AgentId, type AgentModel, type AgentRun, type AgentRunner, agentInfo } from "@studio/agent-runner";
 import type { RenderProvider } from "@studio/core";
 import { FakeProvider } from "../../../packages/core/test/fake-provider.ts";
 import { Home, type SecretStore } from "../src/home.ts";
@@ -29,6 +29,7 @@ export class ScriptedAgent implements AgentRunner {
   prompts: string[] = [];
   sessions: (string | undefined)[] = [];
   next: (run: AgentRun) => Promise<void> | void = () => {};
+  offers: AgentModel[] = [];
   constructor(readonly id: AgentId = "claude") {}
   async detect() {
     const { name, install } = agentInfo(this.id);
@@ -39,6 +40,9 @@ export class ScriptedAgent implements AgentRunner {
       version: this.ready ? "9.9.9" : undefined,
       reason: this.ready ? "" : `${name} isn't installed. Get it from ${install}.`,
     };
+  }
+  async models() {
+    return this.offers;
   }
   async run(run: AgentRun) {
     this.prompts.push(run.prompt);
