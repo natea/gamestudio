@@ -21,6 +21,10 @@ The system SHALL run the real game with the mod's newest tested version on the s
 - **WHEN** the user presses the key that frees the mouse, which the page names
 - **THEN** the mouse and keyboard work in the studio again
 
+#### Scenario: The same game in a second tab
+- **WHEN** a tab shows the game and the user opens the mod in another tab
+- **THEN** the first tab keeps the game, and the second says so and offers to move it there
+
 #### Scenario: Live play isn't possible
 - **WHEN** the studio's computer or the browser can't do it
 - **THEN** the Play tab says why, and the screenshots and the download stay

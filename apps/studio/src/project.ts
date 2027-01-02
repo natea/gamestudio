@@ -263,12 +263,20 @@ export class OpenProject {
   }
 
   /** Starts the real game with the tested mod. It takes a while, so the page follows it through the project's state. */
-  play({ fresh = false } = {}) {
+  play({ fresh = false, tab = "" } = {}) {
     const { mod } = this.tools;
     if (!mod) throw new core.StudioError("Only a Minecraft mod is played this way.");
     if (!mod.playable()) throw new core.StudioError("Playing in the browser is not set up yet.");
     if (!this.playable) throw new core.StudioError("There is no tested version to play yet.");
+    mod.live.show(tab);
     void mod.live.play(this.id, this.root, this.playable, { fresh });
+  }
+
+  /** The running game moves to this browser tab, or the tab lets go of it. */
+  showPlaying(tab: string, here: boolean) {
+    const live = this.tools.mod?.live;
+    if (here && live?.state()?.project === this.id) live.show(tab);
+    if (!here) live?.leave(tab);
   }
 
   stopPlaying() {

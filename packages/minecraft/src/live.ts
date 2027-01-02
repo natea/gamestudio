@@ -55,6 +55,8 @@ export interface LiveState {
   path: string;
   /** A copy of the world was made before this version, under this name in the game's list. */
   kept: string;
+  /** The browser tab that shows the game, or "" when none does. The screen goes to one at a time. */
+  tab: string;
 }
 
 /** WanGP pauses its work at 84 °C. The live game stops a little before that, so it gives way first. */
@@ -115,13 +117,14 @@ export function crashReason(text: string): string {
 
 /** Plays one mod at a time in the real game. What is asked last wins, and nothing overlaps. */
 export class LiveGame {
-  private now: Omit<LiveState, "path"> | null = null;
+  private now: Omit<LiveState, "path" | "tab"> | null = null;
   private screen: RunningScreen | null = null;
   private game: RunningGame | null = null;
   private turn = 0;
   private last: Promise<void> = Promise.resolve();
   private timer: Timer | null = null;
   private played = 0;
+  private tab = "";
   /** The same for as long as the studio runs, because the browser keeps the screen's settings by it. */
   readonly path = `/live/${randomBytes(24).toString("base64url")}/`;
 
@@ -138,12 +141,22 @@ export class LiveGame {
   }
 
   state(): LiveState | null {
-    return this.now && { ...this.now, path: this.path };
+    return this.now && { ...this.now, path: this.path, tab: this.tab };
   }
 
   /** The screen's socket for an address below `path`. */
   get socket(): string | null {
     return this.screen?.socket ?? null;
+  }
+
+  /** From now on this tab shows the game, and any other stops showing it. */
+  show(tab: string) {
+    this.tab = tab;
+  }
+
+  /** This tab was closed. Another one may have the game by then. */
+  leave(tab: string) {
+    if (this.tab === tab) this.tab = "";
   }
 
   /** Somebody pressed a key or moved the mouse. */

@@ -175,8 +175,8 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   }
   if (parts[0] !== "projects") return Response.json({ error: "No such address." }, { status: 404 });
   const answer = () => projects(studio, request, url, parts, body);
-  // Stopping a change or a mod that is being played is always allowed. Everything else that is sent to a game changes it.
-  return get || parts[2] === "stop" || (parts[2] === "play" && parts[3] === "stop") ? answer() : studio.change(parts[1] ?? "", answer);
+  // Stopping a change or a mod that is being played is always allowed, and so is moving its picture to another tab. Everything else that is sent to a game changes it.
+  return get || parts[2] === "stop" || (parts[2] === "play" && parts[3]) ? answer() : studio.change(parts[1] ?? "", answer);
 }
 
 /** What can be done with a mod. The rest is about store pages on itch.io, styles and selling, which only web games have. */
@@ -251,7 +251,9 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
       return done();
     case "play":
       if (parts[3] === "stop") project.stopPlaying();
-      else project.play({ fresh: body.fresh === true });
+      else if (parts[3] === "show" || parts[3] === "leave") project.showPlaying(text("tab"), parts[3] === "show");
+      else if (parts[3]) return Response.json({ error: "No such address." }, { status: 404 });
+      else project.play({ fresh: body.fresh === true, tab: text("tab") });
       return done();
     case "restore":
       if (!project.isMod) await project.restore(text("checkpoint"));
