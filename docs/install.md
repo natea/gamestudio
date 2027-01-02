@@ -81,7 +81,7 @@ ElevenLabs can make a game's sound effects on its own computers, so they need no
 1. Pick a plan at ElevenLabs. A game you sell needs a paid plan. The free plan works only for games set to **Never sell it**: see the free plan rule below.
 2. Make an API key at [elevenlabs.io](https://elevenlabs.io/app/developers/api-keys). If you limit what the key may do, give it access to **Sound Effects** and **User**. You can also give the key a credit limit there, which Game Studio does not have.
 3. In Game Studio, open Settings, paste the key under **ElevenLabs** and choose **Connect**. The studio checks the key without spending credits, then shows your plan and the credits left. The key is saved in your system's keychain, never in a game or a settings file.
-4. **Sound effects are made by** is now set to ElevenLabs. You can set it back to WanGP at any time. **Remove key** deletes the key and sends sound effects back to WanGP.
+4. In the list at the top, **Sound effects** is now set to ElevenLabs. You can set it back to WanGP at any time. **Disconnect** deletes the key and sends sound effects back to WanGP.
 
 What to know before you use it:
 
@@ -96,7 +96,7 @@ What to know before you use it:
 ElevenLabs can make a game's music too, with the same key. It is off until you choose it, because a music track costs far more credits than a sound effect.
 
 1. You need a **paid** ElevenLabs plan. The free plan has no access to music, so the choice does not appear with a free plan's key, and sound effects keep working as before. If you limit what your key may do, give it access to **Music** as well.
-2. In Settings, under **ElevenLabs**, set **Music is made by** to ElevenLabs.
+2. In the list at the top of Settings, set **Music** to ElevenLabs.
 3. On a game's Assets tab, the line at the top says how many tracks and how many seconds of music ElevenLabs will make. Nothing is made until you approve it.
 
 What to know before you use it:
@@ -114,7 +114,7 @@ Higgsfield makes pictures, sprites and textures on its own computers, so you nee
 **With your plan.** This reaches the better models and spends your plan's credits.
 
 1. Install the Higgsfield program from [higgsfield.ai/cli](https://higgsfield.ai/cli) and run `higgsfield auth login` in a terminal once. You don't need the skills that page also offers. The studio never sees that sign-in.
-2. In Settings, under "With your plan", press Connect. The studio shows the price of one picture and the credits you have left.
+2. In Settings, **Higgsfield**, choose **With your plan** and then **Connect**. The studio shows the price of one picture and the credits you have left.
 3. Choose the picture model:
 
 | Model | About, per picture |

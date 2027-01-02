@@ -163,14 +163,14 @@ function Token({ store, state, refresh }: Props & { store: StoreId }) {
 
 export function MinecraftSettings({ state, refresh }: Props) {
   return (
-    <section class="stack" data-test="minecraft-settings">
-      <h3>Minecraft mods</h3>
+    <div class="stack fields" data-test="minecraft-settings">
       <MinecraftSetup state={state} refresh={refresh} />
+      <h3>Upload to the stores</h3>
       <p>To upload mods, save a token of your own for each store. A token is never shown again, and coding agents never get it.</p>
       <Token store="modrinth" state={state} refresh={refresh} />
       <Token store="curseforge" state={state} refresh={refresh} />
       {state.minecraft.tokenNote && <p class="note warn">{state.minecraft.tokenNote}</p>}
-    </section>
+    </div>
   );
 }
 

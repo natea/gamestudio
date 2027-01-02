@@ -251,7 +251,8 @@ test("Settings says which build it is, where secrets are and when the last backu
   ends.push(plain.clean, plain.stop);
   const view = await openStudio(made.server.url);
   ends.push(() => view.page.close());
-  await view.click("Settings and about");
+  await view.click("Settings");
+  await view.click("This studio");
   await view.see("Version 1.2.3, commit 0123456, installed Dec 31");
   await view.see("Secrets are kept in a file only this computer's user can read.");
   await view.see("The games have never been backed up.");
@@ -262,7 +263,8 @@ test("Settings says which build it is, where secrets are and when the last backu
   await view.picture("this-studio");
 
   await view.page.send("Page.navigate", { url: plain.server.url });
-  await view.click("Settings and about");
+  await view.click("Settings");
+  await view.click("This studio");
   await view.see("Secrets are kept in the system keychain.");
   expect(await view.page.evaluate<boolean>("document.querySelector('[data-test=backup]') === null")).toBe(true);
   expect(view.errors).toEqual([]);
