@@ -775,6 +775,28 @@ input[type="checkbox"] {
   color: var(--warn);
   font-size: 0.87rem;
 }
+/* Shows that something is going on. The words beside it say what. */
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.5em;
+  vertical-align: -0.15em;
+  border: 2px solid var(--line);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
 .why {
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -1049,6 +1071,13 @@ button.link {
   gap: 0.2rem 1rem;
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--line);
+}
+/* A size stays beside a long name instead of dropping below it. */
+.setup .facts li {
+  flex-wrap: nowrap;
+}
+.setup .facts li > :last-child {
+  flex: none;
 }
 .facts small {
   color: var(--soft);

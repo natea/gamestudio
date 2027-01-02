@@ -36,7 +36,7 @@ export class FakeWorkshop implements ModWorkshop {
   async setup() {
     this.setups++;
     this.stage = "Downloading Java";
-    await Bun.sleep(300);
+    await Bun.sleep(1500);
     this.stage = "";
     this.ready = true;
   }

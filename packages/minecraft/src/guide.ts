@@ -65,6 +65,7 @@ export const STEPS: GuideStep[] = [
     title: "Install Fabric on your computer",
     text: [
       "You need Minecraft: Java Edition and its launcher. Fabric is a free program that lets Minecraft load mods.",
+      "Do you play with the CurseForge app? Then skip this step and the next one, and follow the one after them.",
       "Start Minecraft once without mods, then close it. Download the Fabric installer, open it, choose the Minecraft version your mod's Play tab names, and choose Install.",
       "Fabric adds its own entry to the Minecraft launcher. Your normal Minecraft stays as it was.",
     ],
@@ -81,9 +82,20 @@ export const STEPS: GuideStep[] = [
     links: [{ text: "Get Fabric API", url: "https://modrinth.com/mod/fabric-api/versions" }],
   },
   {
+    title: "Or use the CurseForge app",
+    text: [
+      "The CurseForge app keeps each set of mods in a profile of its own, and installs Fabric for you. You don't need the Fabric installer.",
+      "In the app, open Minecraft and create a custom profile. Choose the Minecraft version your mod's Play tab names, and Fabric. Make a new profile even if you have others, because mods for another Minecraft version or for Forge don't work with yours.",
+      "In the new profile, choose to add more content, search for Fabric API, and install the version the Play tab names. If the app doesn't list that version, download the file from the link below.",
+      "On the Play tab, choose Download the mod. In the app, open the profile's menu, the one with three dots, and choose Open Folder. Put the .jar file in the folder called mods, and don't unpack it. If you downloaded Fabric API yourself, put it there too.",
+      "When you get a newer version of your mod, delete the old file from that folder first. Then press Play on the profile.",
+    ],
+    links: [{ text: "Get Fabric API", url: "https://modrinth.com/mod/fabric-api/versions" }],
+  },
+  {
     title: "Try it in a Creative world",
     text: [
-      "In the launcher, choose the Fabric entry next to the Play button, then Play. Choose Singleplayer, Create New World, set Game Mode to Creative, and create the world.",
+      "In the launcher, choose the Fabric entry next to the Play button, then Play. In the CurseForge app, press Play on your profile. Then choose Singleplayer, Create New World, set Game Mode to Creative, and create the world.",
       "Walk with W, A, S and D, look around with the mouse, and jump with Space. Press Space twice to fly.",
       "Press E to open the Creative inventory. Choose the compass tab at the top right and type your item's name. Click the item, click a slot in the bottom row, and press E to close.",
       "Turn the mouse wheel until the item is in your hand. The right mouse button uses it.",

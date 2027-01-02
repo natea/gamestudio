@@ -47,6 +47,10 @@ test("the first mod asks before it downloads anything, then is made, tested and 
 
   await user.click("Download and set up");
   await user.see("This takes several minutes");
+  const turns = "getComputedStyle(document.querySelector('[data-test=minecraft-stage] .spinner')).animationName";
+  expect(await user.page.evaluate<string>(turns)).toBe("spin");
+  await user.page.evaluate("document.querySelector('[data-test=minecraft-stage]').scrollIntoView({ block: 'end' })");
+  await user.picture("mod-setup-busy");
   await user.see("The Minecraft tools are ready");
   await user.fill("[data-test=kind]", "minecraft");
   expect(await user.text()).not.toContain("Never sell it");
@@ -57,7 +61,11 @@ test("the first mod asks before it downloads anything, then is made, tested and 
   expect(await user.page.evaluate<string>("[...document.querySelectorAll('[role=tab]')].map((one) => one.innerText).join()")).toBe(
     "Play,Assets,History,Release",
   );
+  const app = await user.page.evaluate<string>("document.querySelector('[data-test=curseforge-steps]').innerText");
+  for (const words of ["26.4.1", "Fabric 0.20.1 or newer", "Fabric API 0.170.1+26.4.1", "mods folder"]) expect(app).toContain(words);
   await user.picture("mod-play");
+  await user.page.evaluate("document.querySelector('[data-test=curseforge-steps]').scrollIntoView({ block: 'end' })");
+  await user.picture("mod-play-steps");
   expect(user.errors).toEqual([]);
 }, 60000);
 

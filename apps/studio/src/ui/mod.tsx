@@ -79,6 +79,7 @@ export function MinecraftSetup({ state, refresh }: Props) {
       </p>
       {minecraft.stage ? (
         <p class="note" role="status" data-test="minecraft-stage">
+          <span class="spinner" aria-hidden="true" />
           {minecraft.stage}. This takes several minutes, and you can use the studio meanwhile.
         </p>
       ) : (
@@ -256,6 +257,7 @@ export function ModPlay({ state, guide }: { state: ProjectState; guide: () => vo
               <strong>{mod.fabricApi}</strong>
             </li>
           </ul>
+          <h3>With the Minecraft launcher</h3>
           <ol class="steps">
             <li>
               Run the{" "}
@@ -273,6 +275,18 @@ export function ModPlay({ state, guide }: { state: ProjectState; guide: () => vo
             </li>
             <li>Put both .jar files in Minecraft's mods folder, without an older version of this mod next to them.</li>
             <li>Choose Fabric in the Minecraft launcher, and play.</li>
+          </ol>
+          <h3>With the CurseForge app</h3>
+          <ol class="steps" data-test="curseforge-steps">
+            <li>
+              Create a custom profile with Minecraft {mod.version} and Fabric {mod.loader} or newer. CurseForge installs Fabric for you.
+            </li>
+            <li>In that profile, add Fabric API {mod.fabricApi} from CurseForge's list of mods.</li>
+            <li>
+              Open the profile's folder from its menu, and put this mod's .jar file in the mods folder there, without an older version next
+              to it.
+            </li>
+            <li>Play that profile.</li>
           </ol>
           <div>
             <button type="button" onClick={guide}>
