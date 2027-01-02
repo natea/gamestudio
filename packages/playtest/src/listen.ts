@@ -3,6 +3,9 @@ import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import type { Certificate, Pem } from "./certificate.ts";
 
+/** Lets a connection become a WebSocket, which `sockets` then answers. False when it isn't one. */
+export type Upgrade<T> = (data: T) => boolean;
+
 /** One more address of this computer to answer on, and the name people type for it. */
 export interface Share {
   name: string;
@@ -37,26 +40,36 @@ export async function shareOn(name: string): Promise<Share> {
  * HTTPS gets a port of its own, as soon as there is a certificate: `securePort`, or a free one.
  * Any other name for the address means a web page is trying to get in through its own domain, so it is refused.
  */
-export function listen(
-  fetch: (request: Request) => Response | Promise<Response>,
+export function listen<T = undefined>(
+  fetch: (request: Request, upgrade: Upgrade<T>) => Response | undefined | Promise<Response | undefined>,
   {
     port = 0,
     securePort = 0,
     share,
+    sockets,
     ...options
-  }: { port?: number; securePort?: number; share?: Share; maxRequestBodySize?: number; idleTimeout?: number } = {},
+  }: {
+    port?: number;
+    securePort?: number;
+    share?: Share;
+    maxRequestBodySize?: number;
+    idleTimeout?: number;
+    sockets?: Bun.WebSocketHandler<T>;
+  } = {},
 ) {
   const names = ["127.0.0.1", "localhost", ...(share ? [share.name, share.address] : [])];
   const serve = (hostname: string, port: number, tls?: Pem) =>
-    Bun.serve({
+    Bun.serve<T>({
       ...options,
+      // Without a handler of its own nothing ever becomes a WebSocket.
+      websocket: sockets ?? { message() {} },
       tls,
       hostname,
       port,
       fetch(request, server) {
         const host = request.headers.get("host");
         if (!names.some((name) => host === `${name}:${server.port}`)) return new Response("Wrong address.", { status: 403 });
-        return fetch(request);
+        return fetch(request, (data) => sockets !== undefined && server.upgrade(request, { data } as never));
       },
     });
   for (let left = 20; ; left--) {

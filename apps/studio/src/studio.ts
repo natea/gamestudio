@@ -206,7 +206,7 @@ export class Studio {
     if (this.timer) clearInterval(this.timer);
     if (this.hostTimer) clearInterval(this.hostTimer);
     for (const project of this.open.values()) project.close();
-    this.minecraft.stop();
+    return this.minecraft.stop();
   }
 
   /** The studio will restart as soon as nothing is being changed, so nothing new may begin. */
@@ -652,7 +652,7 @@ export class Studio {
   setUpMinecraft() {
     const now = this.minecraft.state();
     if (!now.supported) throw new core.StudioError(now.reason);
-    if (now.stage || now.ready) return;
+    if (now.stage || (now.ready && now.playable)) return;
     void this.change(MINECRAFT_WORK, () => this.minecraft.setup()).catch((error) => console.error(error));
   }
 
@@ -695,7 +695,14 @@ export class Studio {
       }),
       guidance: () => core.installGuidance(listed.root, this.resources),
       checks: isMod ? this.minecraft.checks : (this.options.checks ?? realChecks),
-      mod: isMod ? { help: (root) => this.minecraft.help(root), reads: () => this.minecraft.code } : undefined,
+      mod: isMod
+        ? {
+            help: (root) => this.minecraft.help(root),
+            reads: () => this.minecraft.code,
+            live: this.minecraft.live,
+            playable: () => this.minecraft.state().playable,
+          }
+        : undefined,
       provider: (type, has) => this.maker(type, has),
       limits: () => ({ repairs: this.settings.repairs, minutes: this.settings.minutes }),
       makeAssets: () => this.settings.askBeforeMaking !== true,

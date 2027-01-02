@@ -47,17 +47,32 @@ test("the first mod asks before it downloads anything, then is made, tested and 
 
   await user.click("Download and set up");
   await user.see("This takes several minutes");
+  const turns = "getComputedStyle(document.querySelector('[data-test=minecraft-stage] .spinner')).animationName";
+  expect(await user.page.evaluate<string>(turns)).toBe("spin");
+  await user.page.evaluate("document.querySelector('[data-test=minecraft-stage]').scrollIntoView({ block: 'end' })");
+  await user.picture("mod-setup-busy");
   await user.see("The Minecraft tools are ready");
   await user.fill("[data-test=kind]", "minecraft");
   expect(await user.text()).not.toContain("Never sell it");
   await user.click("Make the mod");
-  await user.until("the mod", "document.querySelector('[data-test=mod-play] img')");
+  await user.until("the mod", "document.querySelector('[data-test=mod-needs]')");
   const text = await user.text();
   for (const words of ["26.4.1", "0.20.1 or newer", "0.170.1+26.4.1", "Passed its tests"]) expect(text).toContain(words);
   expect(await user.page.evaluate<string>("[...document.querySelectorAll('[role=tab]')].map((one) => one.innerText).join()")).toBe(
-    "Play,Assets,History,Release",
+    "Play,Preview,Assets,History,Release",
   );
+  const app = await user.page.evaluate<string>("document.querySelector('[data-test=curseforge-steps]').innerText");
+  for (const words of ["26.4.1", "Fabric 0.20.1 or newer", "Fabric API 0.170.1+26.4.1", "mods folder"]) expect(app).toContain(words);
   await user.picture("mod-play");
+  await user.page.evaluate("document.querySelector('[data-test=curseforge-steps]').scrollIntoView({ block: 'end' })");
+  await user.picture("mod-play-steps");
+  // The pictures from the test have a tab of their own.
+  const pictures = "[...document.querySelectorAll('.game-shots img')].filter((one) => one.checkVisibility() && one.naturalWidth).length";
+  expect(await user.page.evaluate<number>(pictures)).toBe(0);
+  await user.click("Preview", "[role=tablist]");
+  await user.until("the pictures", pictures);
+  await user.see("Taken in the real game when version");
+  await user.picture("mod-preview");
   expect(user.errors).toEqual([]);
 }, 60000);
 
@@ -189,9 +204,13 @@ test("a release is made, tokens are saved, and each store is confirmed on its ow
 
   const phone = await open(PHONE);
   await phone.click("Fox whistle");
-  await phone.until("the mod", "document.querySelector('[data-test=mod-play] img')");
+  await phone.until("the mod", "document.querySelector('[data-test=mod-needs]')");
   await phone.fits();
   await phone.picture("mod-play-phone");
+  await phone.click("Preview", "[role=tablist]");
+  await phone.until("the pictures", "document.querySelector('.game-shots img')?.naturalWidth");
+  await phone.fits();
+  await phone.picture("mod-preview-phone");
   await phone.click("Release");
   await phone.until("the release", "document.querySelector('[data-test=released]')");
   await phone.fits();

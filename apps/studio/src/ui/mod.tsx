@@ -1,7 +1,9 @@
 import { STORES, type StoreId } from "@studio/minecraft/guide";
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { fileUrl, type ProjectState, post, type StudioState } from "./api.ts";
 import { Problem, useAction } from "./bits.tsx";
+import { LivePlay } from "./live.tsx";
 
 export type ModState = NonNullable<ProjectState["mod"]>;
 type Props = { state: StudioState; refresh: () => void };
@@ -35,27 +37,13 @@ export function Download({ path, name, children, main }: { path: string; name: s
   );
 }
 
-/** What the tools are, and a button that downloads them. Nothing is downloaded before it is pressed. */
-export function MinecraftSetup({ state, refresh }: Props) {
+/** What will be downloaded, and a button that starts it. Nothing is downloaded before it is pressed. */
+function Downloads({ state, refresh, children }: Props & { children?: ComponentChildren }) {
   const { minecraft } = state;
   const { busy, error, run } = useAction();
-  if (!minecraft.supported)
-    return (
-      <p class="note warn" data-test="minecraft-unsupported">
-        {minecraft.reason}
-      </p>
-    );
-  if (minecraft.ready)
-    return (
-      <p class="note good" data-test="minecraft-ready">
-        The Minecraft tools are ready, for Minecraft {minecraft.version}.
-      </p>
-    );
   const total = minecraft.downloads.reduce((sum, { mb }) => sum + mb, 0);
   return (
-    <section class="setup" data-test="minecraft-setup">
-      <h2>Set up the Minecraft tools</h2>
-      <p>This happens once, on the computer the studio runs on. It downloads:</p>
+    <>
       <ul class="facts">
         {minecraft.downloads.map(({ name, from, mb }) => (
           <li key={name}>
@@ -66,20 +54,15 @@ export function MinecraftSetup({ state, refresh }: Props) {
           </li>
         ))}
         <li>
-          <strong>About {(total / 1000).toFixed(1)} GB to download</strong>
+          <strong>{total < 1000 ? `${total} MB` : `About ${(total / 1000).toFixed(1)} GB`} to download</strong>
           <span>{minecraft.spaceGb} GB of free space needed</span>
         </li>
       </ul>
-      <p>
-        The studio uses the game's files only to build and test your mods. They are Mojang's, under{" "}
-        <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noreferrer">
-          Minecraft's license
-        </a>
-        . Read it first: the studio doesn't accept it for you. To play, you need your own copy of Minecraft: Java Edition.
-      </p>
+      {children}
       {minecraft.stage ? (
         <p class="note" role="status" data-test="minecraft-stage">
-          {minecraft.stage}. This takes several minutes, and you can use the studio meanwhile.
+          <span class="spinner" aria-hidden="true" />
+          {minecraft.stage}. This takes {minecraft.ready ? "a minute or two" : "several minutes"}, and you can use the studio meanwhile.
         </p>
       ) : (
         <button
@@ -97,6 +80,56 @@ export function MinecraftSetup({ state, refresh }: Props) {
         </button>
       )}
       <Problem text={error || (minecraft.stage ? "" : minecraft.error)} />
+    </>
+  );
+}
+
+export function MinecraftSetup({ state, refresh }: Props) {
+  const { minecraft } = state;
+  if (!minecraft.supported)
+    return (
+      <p class="note warn" data-test="minecraft-unsupported">
+        {minecraft.reason}
+      </p>
+    );
+  if (minecraft.ready)
+    return (
+      <p class="note good" data-test="minecraft-ready">
+        The Minecraft tools are ready, for Minecraft {minecraft.version}.
+      </p>
+    );
+  return (
+    <section class="setup" data-test="minecraft-setup">
+      <h2>Set up the Minecraft tools</h2>
+      <p>This happens once, on the computer the studio runs on. It downloads:</p>
+      <Downloads state={state} refresh={refresh}>
+        <p>
+          The studio uses the game's files only to build, test and play your mods. They are Mojang's, under{" "}
+          <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noreferrer">
+            Minecraft's license
+          </a>
+          . Read it first: the studio doesn't accept it for you. To play, you need your own copy of Minecraft: Java Edition.
+        </p>
+      </Downloads>
+    </section>
+  );
+}
+
+/** Tools from before mods could be played in the browser miss one program. */
+export function PlaySetup({ state, refresh }: Props) {
+  const { minecraft } = state;
+  if (!minecraft.supported || !minecraft.ready || minecraft.playable) return null;
+  return (
+    <section class="setup" data-test="play-setup">
+      <h2>Play mods in the browser</h2>
+      <p>The studio can run the real game on its own computer and show it in the Play tab. For that it downloads one more program, once:</p>
+      <Downloads state={state} refresh={refresh} />
+      {!isSecureContext && !state.secure && (
+        <p class="soft">
+          To play from the computer you are at now, restart the studio afterwards. It then asks Tailscale for a certificate, so browsers
+          trust its address. That puts the name of the studio's computer on a public list, but doesn't let anyone in.
+        </p>
+      )}
     </section>
   );
 }
@@ -165,6 +198,7 @@ export function MinecraftSettings({ state, refresh }: Props) {
   return (
     <div class="stack fields" data-test="minecraft-settings">
       <MinecraftSetup state={state} refresh={refresh} />
+      <PlaySetup state={state} refresh={refresh} />
       <h3>Upload to the stores</h3>
       <p>To upload mods, save a token of your own for each store. A token is never shown again, and coding agents never get it.</p>
       <Token store="modrinth" state={state} refresh={refresh} />
@@ -208,21 +242,44 @@ function Shot({ path, name }: { path: string; name: string }) {
 }
 
 /** The mod that passed its tests: pictures from the game, the file, and how to play it on this computer. */
-export function ModPlay({ state, guide }: { state: ProjectState; guide: () => void }) {
+function NoVersion({ state }: { state: ProjectState }) {
+  return (
+    <p class="blank">
+      {state.work
+        ? "The first version is being made and tested in the game. It takes a few minutes."
+        : "There is no tested version yet. Ask for one in the chat."}
+    </p>
+  );
+}
+
+/** What the newest version looks like, in pictures its test took in the real game. */
+export function ModPreview({ state }: { state: ProjectState }) {
+  const { shown } = state.mod!;
+  if (!shown) return <NoVersion state={state} />;
+  return (
+    <section class="page stack" data-test="mod-preview">
+      <h2>Pictures from its test</h2>
+      <p class="soft">Taken in the real game when version {shown.version} passed. Each change that passes brings new ones.</p>
+      <div class="game-shots">
+        {shown.screenshots.map((name) => (
+          // The same name holds a new picture after each change.
+          <Shot key={`${shown.sha512}-${name}`} path={`projects/${state.id}/mod/${encodeURIComponent(name)}`} name={name} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function ModPlay(props: { state: ProjectState; studio: StudioState; refresh: () => void; guide: () => void }) {
+  const { state, guide } = props;
   const mod = state.mod!;
   const { shown } = mod;
-  if (!shown)
-    return (
-      <p class="blank">
-        {state.work
-          ? "The first version is being made and tested in the game. It takes a few minutes."
-          : "There is no tested version yet. Ask for one in the chat."}
-      </p>
-    );
+  if (!shown) return <NoVersion state={state} />;
   const base = `projects/${state.id}/mod`;
   return (
     <div class="scroll" data-test="mod-play">
       <div class="page">
+        <LivePlay {...props} />
         <div class="mod-file">
           <Download main path={`${base}/${encodeURIComponent(shown.name)}`} name={shown.name}>
             Download the mod
@@ -232,16 +289,7 @@ export function ModPlay({ state, guide }: { state: ProjectState; guide: () => vo
           </span>
         </div>
         <section class="stack">
-          <h2>In the game</h2>
-          <div class="game-shots">
-            {shown.screenshots.map((name) => (
-              // The same name holds a new picture after each change.
-              <Shot key={`${shown.sha512}-${name}`} path={`${base}/${encodeURIComponent(name)}`} name={name} />
-            ))}
-          </div>
-        </section>
-        <section class="stack">
-          <h2>Play it on this computer</h2>
+          <h2>Play it in your own Minecraft</h2>
           <ul class="facts" data-test="mod-needs">
             <li>
               <span>Minecraft: Java Edition</span>
@@ -256,6 +304,7 @@ export function ModPlay({ state, guide }: { state: ProjectState; guide: () => vo
               <strong>{mod.fabricApi}</strong>
             </li>
           </ul>
+          <h3>With the Minecraft launcher</h3>
           <ol class="steps">
             <li>
               Run the{" "}
@@ -273,6 +322,18 @@ export function ModPlay({ state, guide }: { state: ProjectState; guide: () => vo
             </li>
             <li>Put both .jar files in Minecraft's mods folder, without an older version of this mod next to them.</li>
             <li>Choose Fabric in the Minecraft launcher, and play.</li>
+          </ol>
+          <h3>With the CurseForge app</h3>
+          <ol class="steps" data-test="curseforge-steps">
+            <li>
+              Create a custom profile with Minecraft {mod.version} and Fabric {mod.loader} or newer. CurseForge installs Fabric for you.
+            </li>
+            <li>In that profile, add Fabric API {mod.fabricApi} from CurseForge's list of mods.</li>
+            <li>
+              Open the profile's folder from its menu, and put this mod's .jar file in the mods folder there, without an older version next
+              to it.
+            </li>
+            <li>Play that profile.</li>
           </ol>
           <div>
             <button type="button" onClick={guide}>

@@ -27,17 +27,25 @@ test("the steps go from an idea to sharing, and tell the truth about stores", ()
   expect(STEPS.map(({ title }) => title)).toEqual([
     "Describe your mod",
     "Ask for a change",
+    "Play it in the studio",
     "Give it its own look",
     "Install Fabric on your computer",
     "Put the mod in the game",
+    "Or use the CurseForge app",
     "Try it in a Creative world",
     "Share it",
   ]);
   const share = STEPS.at(-1)!.text.join(" ");
   for (const words of ["don't need a GitHub", "Modrinth doesn't list mods publicly when AI wrote them", "can't sell a mod"])
     expect(share).toContain(words);
-  expect(STEPS[5]!.text.join(" ")).toContain("fox spawn egg");
-  const look = STEPS[2]!.text.join(" ");
+  const app = STEPS[6]!.text.join(" ");
+  for (const words of ["custom profile", "don't need the Fabric installer", "Fabric API", "Open Folder", "delete the old file"])
+    expect(app).toContain(words);
+  expect(STEPS[7]!.text.join(" ")).toContain("fox spawn egg");
+  const play = STEPS[2]!.text.join(" ");
+  for (const words of ["not even Minecraft", "Click the picture to play", "Escape", "Back to Game", "ten minutes"])
+    expect(play).toContain(words);
+  const look = STEPS[3]!.text.join(" ");
   for (const words of ["made by AI", "Use my own file", "16×16", "32×32", "can't be made yet"]) expect(look).toContain(words);
   expect(RULES_CHECKED).toMatch(/^\d{4}-\d\d-\d\d$/);
   expect(STORE_RULES).toHaveLength(3);

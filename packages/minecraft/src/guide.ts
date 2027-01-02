@@ -46,10 +46,20 @@ export const STEPS: GuideStep[] = [
   {
     title: "Ask for a change",
     text: [
-      "Look at the pictures on the Play tab. They come from the real game. Then write what should be different, in your own words.",
+      "Look at the pictures on the Preview tab. They come from the real game. Then write what should be different, in your own words.",
       "If a change doesn't pass its tests, your last working version stays.",
     ],
     example: "Make the whistle work from twice as far away, and let it break after 50 uses.",
+  },
+  {
+    title: "Play it in the studio",
+    text: [
+      "On the Play tab, choose Play. The real game starts on the studio's computer, and you play it in the browser. You need nothing else for this, not even Minecraft. The first time, the studio asks before it downloads what it needs.",
+      "Click the picture to play. Now the mouse turns your view. Press Escape to pause and get the mouse back. To go on, click the picture again and choose Back to Game.",
+      "You are in a flat Creative world that belongs to this mod. Press E, choose the compass tab at the top right, and type your item's name to find it. What you build stays there. Fresh world deletes it and starts again.",
+      "You can ask for a change while you play. When it has passed its tests, the game restarts by itself with the new version, in the same world.",
+      "The game saves and stops when nobody has played for ten minutes, or when the computer gets too hot.",
+    ],
   },
   {
     title: "Give it its own look",
@@ -65,6 +75,7 @@ export const STEPS: GuideStep[] = [
     title: "Install Fabric on your computer",
     text: [
       "You need Minecraft: Java Edition and its launcher. Fabric is a free program that lets Minecraft load mods.",
+      "Do you play with the CurseForge app? Then skip this step and the next one, and follow the one after them.",
       "Start Minecraft once without mods, then close it. Download the Fabric installer, open it, choose the Minecraft version your mod's Play tab names, and choose Install.",
       "Fabric adds its own entry to the Minecraft launcher. Your normal Minecraft stays as it was.",
     ],
@@ -81,9 +92,20 @@ export const STEPS: GuideStep[] = [
     links: [{ text: "Get Fabric API", url: "https://modrinth.com/mod/fabric-api/versions" }],
   },
   {
+    title: "Or use the CurseForge app",
+    text: [
+      "The CurseForge app keeps each set of mods in a profile of its own, and installs Fabric for you. You don't need the Fabric installer.",
+      "In the app, open Minecraft and create a custom profile. Choose the Minecraft version your mod's Play tab names, and Fabric. Make a new profile even if you have others, because mods for another Minecraft version or for Forge don't work with yours.",
+      "In the new profile, choose to add more content, search for Fabric API, and install the version the Play tab names. If the app doesn't list that version, download the file from the link below.",
+      "On the Play tab, choose Download the mod. In the app, open the profile's menu, the one with three dots, and choose Open Folder. Put the .jar file in the folder called mods, and don't unpack it. If you downloaded Fabric API yourself, put it there too.",
+      "When you get a newer version of your mod, delete the old file from that folder first. Then press Play on the profile.",
+    ],
+    links: [{ text: "Get Fabric API", url: "https://modrinth.com/mod/fabric-api/versions" }],
+  },
+  {
     title: "Try it in a Creative world",
     text: [
-      "In the launcher, choose the Fabric entry next to the Play button, then Play. Choose Singleplayer, Create New World, set Game Mode to Creative, and create the world.",
+      "In the launcher, choose the Fabric entry next to the Play button, then Play. In the CurseForge app, press Play on your profile. Then choose Singleplayer, Create New World, set Game Mode to Creative, and create the world.",
       "Walk with W, A, S and D, look around with the mouse, and jump with Space. Press Space twice to fly.",
       "Press E to open the Creative inventory. Choose the compass tab at the top right and type your item's name. Click the item, click a slot in the bottom row, and press E to close.",
       "Turn the mouse wheel until the item is in your hand. The right mouse button uses it.",
@@ -99,7 +121,7 @@ export const STEPS: GuideStep[] = [
       "CurseForge can list your mod publicly. People there check every file first. The studio asks CurseForge to hold the approved file until you release it yourself.",
       "Modrinth doesn't list mods publicly when AI wrote them, and the studio's agent writes the code. You can still use an unlisted page there: people with the link can download the mod, and search doesn't show it.",
       "You can't sell a mod. Minecraft's license says so. Don't start the mod's name with Minecraft, and say on its page that it isn't an official Minecraft product.",
-      "Use pictures from the real game on the mod's page, such as the ones on the Play tab. AI-made pictures aren't allowed on Modrinth, and CurseForge refuses misleading ones.",
+      "Use pictures from the real game on the mod's page, such as the ones on the Preview tab. AI-made pictures aren't allowed on Modrinth, and CurseForge refuses misleading ones.",
     ],
     example: "Get the mod ready for version 1.1.0: add it to the changelog, with what players will notice.",
   },

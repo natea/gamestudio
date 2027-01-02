@@ -28,7 +28,7 @@ export class Certificate {
 const HOUR = 3600000;
 
 /**
- * Keeps a certificate for this computer's Tailscale name. Browsers only allow the microphone on a secure page.
+ * Keeps a certificate for this computer's Tailscale name. Browsers only allow the microphone, and a game that holds the mouse, on a secure page.
  * Without one, for example when HTTPS is off for the Tailscale network, everything else works as before.
  */
 export function tailscaleCertificate(name: string, folder: string): Certificate {
@@ -52,7 +52,8 @@ export function tailscaleCertificate(name: string, folder: string): Certificate 
       certificate.set({ cert: await Bun.file(cert).text(), key: await Bun.file(key).text() });
       wait = 24 * HOUR;
     } catch (error) {
-      if (!told) console.error(`There is no secure address, so speaking only works on this computer. ${(error as Error).message}`);
+      if (!told)
+        console.error(`There is no secure address, so speaking and playing mods only work on this computer. ${(error as Error).message}`);
       told = true;
     }
     setTimeout(ask, wait).unref();

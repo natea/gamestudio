@@ -345,7 +345,7 @@ export function ModRelease({ state, studio, refresh, connect }: Omit<StoreProps,
           <pre>{release.changelog}</pre>
           <p>
             Put this on the mod's page: "Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft." Mods
-            can't be sold. Use the pictures on the Play tab, not AI-made ones.
+            can't be sold. Use the pictures on the Preview tab, not AI-made ones.
           </p>
         </section>
       )}

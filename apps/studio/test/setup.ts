@@ -115,8 +115,8 @@ export async function studioFixture(options: Partial<StudioOptions> & { folder?:
     studio,
     server,
     call,
-    stop() {
-      studio.stop();
+    async stop() {
+      await studio.stop();
       server.stop();
     },
     clean() {

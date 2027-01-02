@@ -1,0 +1,19 @@
+// Plays a mod's finished file in the real game, for the Play tab. It has no code of its own, and no mod's project is used or locked.
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+// The folder holds the file as mod.jar, and the worlds. It is the same for each start of one mod, so Gradle has to work it out once.
+def folder = providers.gradleProperty('folder').getOrElse('play')
+
+tasks.register('play', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	mods.from(file("${folder}/mod.jar"))
+	runDir = file(folder)
+	programArgs.addAll('--quickPlaySingleplayer', 'world', '--username', 'Player', '--disableMultiplayer', '--width', '1280', '--height', '720')
+}

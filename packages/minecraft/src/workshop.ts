@@ -1,10 +1,23 @@
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statfsSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import { type Checks, cleanEnv, runProgram } from "@studio/agent-runner";
 import { createProject, MINECRAFT, type Resources, readJson, StudioError, tryPlan, writeJson } from "@studio/core";
 import { type Answer, answerAgent } from "./ask.ts";
 import { buildMod, type Gradle, type ModTest, testFolder, testMod } from "./checks.ts";
+import { LiveGame, type Stage } from "./live.ts";
+import { LinuxStage } from "./stage.ts";
 
 const JAVA = {
   version: "25.0.5.1+2",
@@ -18,6 +31,24 @@ const JAVA = {
   },
 };
 
+/** Shows the game in the browser. Its license is the MPL 2.0, and it stays a program of its own. */
+const SELKIES = {
+  version: "2.3.2",
+  arm64: {
+    url: "https://github.com/selkies-project/selkies/releases/download/2.3.2/selkies-2.3.2-aarch64-linux-gnu.tar.gz",
+    sha256: "31f1e5835a039d2fd0bcb3d91048092c52f35850c501b18680c7db57a361c985",
+  },
+  x64: {
+    url: "https://github.com/selkies-project/selkies/releases/download/2.3.2/selkies-2.3.2-x86_64-linux-gnu.tar.gz",
+    sha256: "781328904f983c90be4971f82d9f4202e6507c5ebc0115eda7a7620a5ef35ae1",
+  },
+};
+
+/** What playing in the browser needs. Tools from before it existed get it when the user agrees. */
+export const PLAY_DOWNLOADS = [
+  { name: `Selkies ${SELKIES.version}, which shows the game in the Play tab`, from: "selkies-project on GitHub, MPL 2.0 license", mb: 48 },
+];
+
 /** What the user agrees to. Sizes are in MB, from a real setup. */
 export const DOWNLOADS = [
   { name: `Java ${JAVA.version}`, from: "Eclipse Adoptium", mb: 140 },
@@ -28,12 +59,15 @@ export const DOWNLOADS = [
     from: "fabricmc.net and Maven",
     mb: 180,
   },
+  ...PLAY_DOWNLOADS,
 ];
 /** Room for the tools, a blank mod to try them with, and the first real one. */
 export const SPACE_GB = 4;
+const PLAY_SPACE_GB = 1;
 
 /** Every version the tools were set up with. Another set means setting up again. */
 const SETUP = JSON.stringify({ ...MINECRAFT, java: JAVA.version });
+const PLAY_SETUP = JSON.stringify({ selkies: SELKIES.version });
 
 /** The trial's limits: a mod's tests must leave room for WanGP on the same computer. */
 const LIMITS = ["-p", "MemoryMax=10G", "-p", "CPUQuota=600%"];
@@ -52,6 +86,8 @@ export interface WorkshopState {
   supported: boolean;
   reason: string;
   ready: boolean;
+  /** Whether a mod can also be played in the browser. */
+  playable: boolean;
   /** What is being set up now. */
   stage: string;
   error: string;
@@ -67,9 +103,14 @@ export interface ModWorkshop {
   /** The readable code of the game, once it is there. */
   code: string | undefined;
   checks: Omit<Checks, "playtest"> & { playtest(root: string, signal?: AbortSignal): Promise<ModTest> };
+  /** The game on the Play tab. */
+  live: LiveGame;
+  /** Whether the tools for playing in the browser are here. */
+  readonly isPlayable: boolean;
   /** Runs an agent's `bun run build` and `playtest` until the returned function is called. */
   help(root: string): () => void;
-  stop(): void;
+  /** Lets a game that is on save its world first. */
+  stop(): Promise<void>;
 }
 
 export interface WorkshopOptions {
@@ -81,6 +122,8 @@ export interface WorkshopOptions {
   fetch?: (url: string, signal: AbortSignal) => Promise<Response>;
   freeBytes?: (folder: string) => number;
   java?: { url: string; sha256: string };
+  selkies?: { url: string; sha256: string };
+  stage?: Stage;
 }
 
 export async function linuxSupport(platform: string = process.platform, arch: string = process.arch): Promise<Support> {
@@ -117,6 +160,7 @@ export class Workshop implements ModWorkshop {
   private last: Promise<unknown> = Promise.resolve();
   private stopping = new AbortController();
   readonly checks: ModWorkshop["checks"];
+  readonly live: LiveGame;
 
   constructor(private options: WorkshopOptions) {
     const gradle: Gradle = (root, tasks, more) => this.one(() => this.gradle(root, tasks, more), more.signal);
@@ -125,6 +169,12 @@ export class Workshop implements ModWorkshop {
       build: (root, signal) => buildMod(gradle, root, signal),
       playtest: (root, signal) => testMod(gradle, root, signal),
     };
+    const stage = options.stage ?? new LinuxStage({ ...this.places, log: this.at("screen.log") });
+    this.live = new LiveGame(stage, join(options.resources.templates, "play", "world"));
+  }
+
+  private get places() {
+    return { selkies: this.at("selkies"), player: this.at("player"), java: this.at("java"), gradle: this.at("gradle") };
   }
 
   private at(...names: string[]) {
@@ -133,11 +183,17 @@ export class Workshop implements ModWorkshop {
   private get isReady() {
     return existsSync(this.at("ready.json")) && (readJson(this.at("ready.json")) as { setup?: string }).setup === SETUP;
   }
+  /** Whether the tools for playing in the browser are here. */
+  get isPlayable() {
+    return this.isReady && existsSync(this.at("play.json")) && (readJson(this.at("play.json")) as { setup?: string }).setup === PLAY_SETUP;
+  }
   get code() {
     return this.isReady ? this.at("code") : undefined;
   }
 
   state(): WorkshopState {
+    // Only what is missing is asked for.
+    const more = this.isReady && !this.isPlayable;
     return {
       version: MINECRAFT.version,
       loader: MINECRAFT.loader,
@@ -145,19 +201,25 @@ export class Workshop implements ModWorkshop {
       supported: this.support.ok,
       reason: this.support.reason,
       ready: this.support.ok && this.isReady,
+      playable: this.support.ok && this.isPlayable,
       stage: this.stage,
       error: this.error,
-      downloads: DOWNLOADS,
-      spaceGb: SPACE_GB,
+      downloads: more ? PLAY_DOWNLOADS : DOWNLOADS,
+      spaceGb: more ? PLAY_SPACE_GB : SPACE_GB,
     };
   }
 
   async start() {
     this.support = await (this.options.support ?? linuxSupport)();
+    if (!this.isPlayable || !this.support.ok) return;
+    // A newer studio can play files in another way.
+    this.makePlayer();
+    await this.live.start();
   }
 
   stop() {
     this.stopping.abort();
+    return this.live.stop();
   }
 
   /** One build or test at a time, in the order they were asked for. */
@@ -217,40 +279,70 @@ export class Workshop implements ModWorkshop {
   async setup() {
     if (!this.support.ok) throw new StudioError(this.support.reason);
     if (this.stage) throw new StudioError("The Minecraft tools are being set up already.");
-    if (this.isReady) return;
+    if (this.isPlayable) return;
     this.error = "";
     this.stage = "Checking the disk";
     const { signal } = this.stopping;
     try {
       mkdirSync(this.options.folder, { recursive: true });
       const free = this.options.freeBytes?.(this.options.folder) ?? spaceIn(this.options.folder);
-      if (free < SPACE_GB * 1e9)
-        throw new StudioError(`There is ${(free / 1e9).toFixed(1)} GB free, and the Minecraft tools need ${SPACE_GB} GB.`);
-      await this.getJava(signal);
-      this.stage = "Downloading Minecraft and Fabric, and making a blank mod";
-      const parent = this.at("trying");
-      rmSync(parent, { recursive: true, force: true });
-      const { root } = await createProject(parent, this.options.resources, {
-        kind: "minecraft",
-        name: "Blank mod",
-        description: "Blank mod",
-      });
-      const sources = await this.one(() => this.gradle(root, ["genSources"], { signal }), signal);
-      if (sources.code !== 0) throw new StudioError(`Minecraft could not be prepared.\n${tailOf(sources.log)}`);
-      this.stage = "Testing the blank mod in the game";
-      const tested = await this.checks.playtest(root, signal);
-      if (!tested.ok) throw new StudioError(`A blank mod did not pass its test on this computer.\n${tested.problems.join("\n")}`);
-      cpSync(testFolder(root), this.at("blank-test"), { recursive: true });
-      this.stage = "Unpacking the game's code for the coding agent";
-      await this.getCode(root, signal);
-      rmSync(parent, { recursive: true, force: true });
-      writeJson(this.at("ready.json"), { setup: SETUP, at: new Date().toISOString() });
+      const { spaceGb } = this.state();
+      if (free < spaceGb * 1e9)
+        throw new StudioError(`There is ${(free / 1e9).toFixed(1)} GB free, and the Minecraft tools need ${spaceGb} GB.`);
+      if (!this.isReady) await this.getTools(signal);
+      await this.getSelkies(signal);
+      this.makePlayer();
+      writeJson(this.at("play.json"), { setup: PLAY_SETUP, at: new Date().toISOString() });
     } catch (error) {
       this.error = error instanceof Error ? error.message : String(error);
       throw error;
     } finally {
       this.stage = "";
     }
+  }
+
+  private async getTools(signal: AbortSignal) {
+    await this.getJava(signal);
+    this.stage = "Downloading Minecraft and Fabric, and making a blank mod";
+    const parent = this.at("trying");
+    rmSync(parent, { recursive: true, force: true });
+    const { root } = await createProject(parent, this.options.resources, {
+      kind: "minecraft",
+      name: "Blank mod",
+      description: "Blank mod",
+    });
+    const sources = await this.one(() => this.gradle(root, ["genSources"], { signal }), signal);
+    if (sources.code !== 0) throw new StudioError(`Minecraft could not be prepared.\n${tailOf(sources.log)}`);
+    this.stage = "Testing the blank mod in the game";
+    const tested = await this.checks.playtest(root, signal);
+    if (!tested.ok) throw new StudioError(`A blank mod did not pass its test on this computer.\n${tested.problems.join("\n")}`);
+    cpSync(testFolder(root), this.at("blank-test"), { recursive: true });
+    this.stage = "Unpacking the game's code for the coding agent";
+    await this.getCode(root, signal);
+    rmSync(parent, { recursive: true, force: true });
+    writeJson(this.at("ready.json"), { setup: SETUP, at: new Date().toISOString() });
+  }
+
+  /** The project that plays a mod's file. It is the studio's own, so an agent can change a mod while it is being played. */
+  private makePlayer() {
+    const { player } = this.places;
+    const { templates } = this.options.resources;
+    mkdirSync(player, { recursive: true });
+    for (const part of ["gradle", "gradlew"]) cpSync(join(templates, "fabric", part), join(player, part), { recursive: true });
+    chmodSync(join(player, "gradlew"), 0o755);
+    cpSync(join(templates, "play", "build.gradle"), join(player, "build.gradle"));
+    const values: Record<string, string> = {
+      ID: "player",
+      MINECRAFT: MINECRAFT.version,
+      LOADER: MINECRAFT.loader,
+      LOOM: MINECRAFT.loom,
+      FABRIC_API: MINECRAFT.fabricApi,
+    };
+    for (const name of ["gradle.properties", "settings.gradle"])
+      writeFileSync(
+        join(player, name),
+        readFileSync(join(templates, "fabric", name), "utf8").replace(/\{\{([A-Z_]+)\}\}/g, (_, key) => values[key]!),
+      );
   }
 
   private async download(url: string, signal: AbortSignal): Promise<Response> {
@@ -262,19 +354,29 @@ export class Workshop implements ModWorkshop {
 
   private async getJava(signal: AbortSignal) {
     if (existsSync(this.at("java", "release"))) return;
-    const java = this.options.java ?? JAVA[process.arch === "arm64" ? "arm64" : "x64"];
     this.stage = `Downloading Java ${JAVA.version}`;
-    const file = this.at("java.tar.gz.part");
-    const fresh = this.at("java-new");
+    await this.getArchive("java", "Java", this.options.java ?? JAVA[process.arch === "arm64" ? "arm64" : "x64"], signal);
+  }
+
+  private async getSelkies(signal: AbortSignal) {
+    this.stage = `Downloading Selkies ${SELKIES.version}`;
+    const from = this.options.selkies ?? SELKIES[process.arch === "arm64" ? "arm64" : "x64"];
+    await this.getArchive("selkies", "Selkies", from, signal);
+  }
+
+  /** Downloads one program, checks that it is the expected file, and unpacks it in its place. */
+  private async getArchive(place: string, name: string, from: { url: string; sha256: string }, signal: AbortSignal) {
+    const file = this.at(`${place}.tar.gz.part`);
+    const fresh = this.at(`${place}-new`);
     rmSync(fresh, { recursive: true, force: true });
     try {
-      const response = await this.download(java.url, signal);
+      const response = await this.download(from.url, signal);
       const hash = await save(response, file).catch(() => {
-        throw new StudioError("The download of Java was cut off. Try again.");
+        throw new StudioError(`The download of ${name} was cut off. Try again.`);
       });
-      if (hash !== java.sha256)
+      if (hash !== from.sha256)
         throw new StudioError(
-          "The Java download is not the file this version of Game Studio expects, so it was deleted and nothing was installed.",
+          `The ${name} download is not the file this version of Game Studio expects, so it was deleted and nothing was installed.`,
         );
       mkdirSync(fresh, { recursive: true });
       const unpacked = await runProgram(["tar", "-xzf", file, "-C", fresh, "--strip-components=1"], {
@@ -282,8 +384,9 @@ export class Workshop implements ModWorkshop {
         env: cleanEnv(),
         signal,
       });
-      if (unpacked.code !== 0) throw new StudioError(`Java could not be unpacked. ${unpacked.err.trim().slice(-300)}`);
-      renameSync(fresh, this.at("java"));
+      if (unpacked.code !== 0) throw new StudioError(`${name} could not be unpacked. ${unpacked.err.trim().slice(-300)}`);
+      rmSync(this.at(place), { recursive: true, force: true });
+      renameSync(fresh, this.at(place));
     } finally {
       rmSync(file, { force: true });
     }

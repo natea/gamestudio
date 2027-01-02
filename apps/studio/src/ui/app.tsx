@@ -7,8 +7,9 @@ import { Elapsed, Problem, useAction } from "./bits.tsx";
 import { firstSection, SECTIONS, type Section } from "./checklist.tsx";
 import { Guide } from "./guide.tsx";
 import { Home } from "./home.tsx";
+import { wangpFor } from "./makers.ts";
 import { Markdown } from "./markdown.tsx";
-import { ModPlay } from "./mod.tsx";
+import { ModPlay, ModPreview } from "./mod.tsx";
 import { ModRelease } from "./mod-release.tsx";
 import { History, Release } from "./release.tsx";
 import { ElevenLabsStatus, HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
@@ -42,7 +43,9 @@ function usePolled<T>(path: string | null, every: number) {
   return { state, error, refresh };
 }
 
-const TABS = ["Play", "Assets", "History", "Release"] as const;
+const TABS = ["Play", "Preview", "Assets", "History", "Release"] as const;
+/** A web game is its own preview. A mod has pictures from its test. */
+const GAME_TABS = TABS.filter((name) => name !== "Preview");
 /** Set with `--label`, so a studio for development can't be mistaken for the one with the real games. */
 const LABEL = document.body.dataset.label ?? "";
 const Label = () => (LABEL ? <strong data-test="label">{LABEL}</strong> : null);
@@ -210,12 +213,13 @@ function Project({
   // Assets being made turn the count red, so it stands out while they arrive.
   const making = state.assets.filter((asset) => ["queued", "running"].includes(asset.job?.state ?? "")).length;
   const count = waiting || making;
+  const wangp = wangpFor(studio, Boolean(state.mod));
   return (
     <div class="project">
       <Chat state={state} studio={studio} refresh={refresh} text={text} setText={setText} />
       <main>
         <div class="tabs" role="tablist" aria-label={state.info.name}>
-          {TABS.map((name) => (
+          {(state.mod ? TABS : GAME_TABS).map((name) => (
             <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
               {name}
               {name === "Assets" && count > 0 && (
@@ -235,22 +239,32 @@ function Project({
           )}
         </div>
         <Problem text={error} />
-        {state.mod ? (
-          tab === "Play" && <ModPlay state={state} guide={() => setGuide(true)} />
-        ) : (
-          // The game stays loaded while another tab is open.
-          <div class="stage" hidden={tab !== "Play"}>
+        {/* The game stays loaded while another tab is open. */}
+        <div class={state.mod ? "stage wide" : "stage"} hidden={tab !== "Play"}>
+          {state.mod ? (
+            <ModPlay state={state} studio={studio} refresh={refresh} guide={() => setGuide(true)} />
+          ) : (
             <Preview state={state} shown={tab === "Play"} />
-          </div>
-        )}
+          )}
+        </div>
         {tab !== "Play" && (
           <div class="scroll" role="tabpanel">
+            {tab === "Preview" && state.mod && <ModPreview state={state} />}
             {tab === "Assets" && (
               <>
-                {studio.host && !studio.host.health?.ready && <HostStatus state={studio} />}
+                {studio.host && !studio.host.health?.ready && wangp.waits && (
+                  <>
+                    <HostStatus state={studio} />
+                    {studio.host.health && wangp.others && (
+                      <p class="soft" data-test="wangp-waits">
+                        Only {wangp.waits} wait for WanGP. Other services make the {wangp.others}.
+                      </p>
+                    )}
+                  </>
+                )}
                 {studio.pictures === "higgsfield" && !studio.higgsfield?.health?.ready && <HiggsfieldStatus state={studio} />}
                 {studio.pictures === "higgsfield-plan" && !studio.higgsfieldPlan?.health?.ready && <PlanStatus state={studio} />}
-                {(studio.sounds === "elevenlabs" || studio.music === "elevenlabs") && !studio.elevenlabs?.health?.ready && (
+                {!state.mod && (studio.sounds === "elevenlabs" || studio.music === "elevenlabs") && !studio.elevenlabs?.health?.ready && (
                   <ElevenLabsStatus state={studio} />
                 )}
                 <Assets
