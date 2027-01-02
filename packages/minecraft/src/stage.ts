@@ -120,10 +120,11 @@ export class LinuxStage implements Stage {
         FRAMERATE: 60,
         ENCODER: "h264enc",
         UI_SHOW_SIDEBAR: false,
-        // A game is played, not typed in: held letters must repeat, and Control with a click is sprinting, not a right click.
+        // A game is played, not typed in, so held letters must repeat.
         KEYBOARD_KEYS_ONLY: true,
         KEYBOARD_SHORTCUTS: false,
-        MAC_CTRL_CLICK_AS_RIGHT_CLICK: false,
+        // On a Mac, Control with a click is a right click, in Minecraft too. On other computers it stays sprinting with a click.
+        MAC_CTRL_CLICK_AS_RIGHT_CLICK: true,
       };
       const flags = Object.entries(settings).map(([name, value]) => [`SELKIES_${name}`, String(value)]);
       // Started without an argument, it opens a whole desktop with a screen of its own, and the player would be in that.

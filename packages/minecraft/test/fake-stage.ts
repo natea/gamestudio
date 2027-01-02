@@ -51,8 +51,10 @@ export class FakeStage implements Stage {
   heard: string[] = [];
   asked: string[] = [];
   screenEnds: () => void = () => {};
-  /** The page shown in the frame. */
-  html = `<!doctype html><title>Screen</title><body style="margin:0;background:#6a9a4a"><textarea id="overlayInput" style="position:absolute;inset:0;opacity:0"></textarea><script>
+  /** The page shown in the frame. Like the real one, it sizes its picture once and never again. */
+  html = `<!doctype html><title>Screen</title><body style="margin:0;background:#000"><div class="video-container" style="position:relative;height:100vh"><canvas id="videoCanvas"></canvas><textarea id="overlayInput"></textarea></div><script>
+for (const one of document.querySelectorAll(".video-container > *"))
+  one.style.cssText = "position:absolute;top:0;left:0;width:" + innerWidth + "px;height:" + innerHeight + "px;" + (one.id === "overlayInput" ? "opacity:0;border:0;padding:0" : "background:#6a9a4a");
 const socket = new WebSocket(location.href.replace("http", "ws") + "socket");
 document.addEventListener("pointerlockchange", () => socket.send(document.pointerLockElement ? "p,1" : "p,0"));
 addEventListener("keydown", (event) => socket.send("kd," + event.code));

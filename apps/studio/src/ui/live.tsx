@@ -13,6 +13,17 @@ const keyboard = () => (navigator as { keyboard?: { lock?: () => Promise<void>; 
 const SURFACE = "overlayInput";
 
 /**
+ * The screen's own page sizes the picture once, in pixels, and a game with a fixed size never gets another.
+ * So here the picture, and what takes the mouse, follow the room there is, in the shape of the game.
+ */
+const FILL = `.video-container > video, .video-container > canvas, .video-container > #${SURFACE} {
+  inset: 0 !important;
+  margin: auto !important;
+  width: min(100vw, 100vh * 16 / 9) !important;
+  height: min(100vh, 100vw * 9 / 16) !important;
+}`;
+
+/**
  * The game's picture. The mouse belongs to the game only after a click: without that a browser sends places and not movement,
  * and the view drops to the ground. So until then a cover lies over the picture and nothing reaches the game.
  */
@@ -24,7 +35,11 @@ function Screen({ path, name, busy, children }: { path: string; name: string; bu
 
   const watch = () => {
     const page = frame.current?.contentDocument;
-    page?.addEventListener("pointerlockchange", () => {
+    if (!page) return;
+    const style = page.createElement("style");
+    style.textContent = FILL;
+    page.head.append(style);
+    page.addEventListener("pointerlockchange", () => {
       const now = page.pointerLockElement !== null;
       setHeld(now);
       if (now) return;
@@ -56,16 +71,19 @@ function Screen({ path, name, busy, children }: { path: string; name: string; bu
   };
 
   const fullScreen = async () => {
+    // The mouse first: going full screen uses the click up, and without one a browser doesn't give the mouse.
+    const mouse = hold();
     try {
       await box.current!.requestFullscreen();
       // With the keyboard held, a short Escape goes to the game. Where a browser can't do that, Escape also leaves the full screen.
       await keyboard()
         ?.lock?.()
         .catch(() => {});
+      await mouse;
     } catch {
+      await mouse;
       setProblem("This browser can't show the game on the full screen.");
     }
-    await hold();
   };
 
   useEffect(() => {

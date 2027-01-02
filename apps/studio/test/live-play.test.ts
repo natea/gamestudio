@@ -196,6 +196,48 @@ test("a person plays in the Play tab, gets the mouse back, and starts a fresh wo
   expect(user.errors).toEqual([]);
 }, 60000);
 
+test("the full screen shows the whole game as large as its shape allows, and one click is enough to play", async () => {
+  const user = await open();
+  const { page } = user;
+  await user.click("Play", "[data-test=live-play]");
+  const inside = "document.querySelector('.live iframe').contentDocument";
+  await user.until("the cover", "document.querySelector('[data-test=live-hold]')");
+  await user.until("the screen", `${inside}?.getElementById('overlayInput')?.style.width`);
+  const places = () =>
+    page.evaluate<{ room: number[]; picture: number[]; surface: number[] }>(`(() => {
+      const page = ${inside};
+      const at = (id) => { const { x, y, width, height } = page.getElementById(id).getBoundingClientRect(); return [x, y, width, height].map(Math.round); };
+      return { room: [page.defaultView.innerWidth, page.defaultView.innerHeight], picture: at("videoCanvas"), surface: at("overlayInput") };
+    })()`);
+  const before = await places();
+  // A real click, and the only one: a browser gives the mouse for nothing less.
+  const button = await page.evaluate<{ x: number; y: number }>(`(() => {
+    const found = [...document.querySelectorAll("[data-test=live-play] button")].find((one) => one.innerText === "Full screen");
+    found.scrollIntoView({ block: "nearest" });
+    const at = found.getBoundingClientRect();
+    return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  })()`);
+  await page.click(button.x, button.y);
+  await user.until("the full screen", "document.fullscreenElement?.matches('.live')");
+  await user.until("a larger room", `${inside}.defaultView.innerWidth > ${before.room[0]}`);
+  const { room, picture, surface } = await places();
+  const [wide, high] = room as [number, number];
+  const width = Math.round(Math.min(wide, (high * 16) / 9));
+  const height = Math.round(Math.min(high, (wide * 9) / 16));
+  expect(picture[2]).toBe(width);
+  expect(picture[3]).toBe(height);
+  expect(Math.abs(picture[0]! - (wide - width) / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(picture[1]! - (high - height) / 2)).toBeLessThanOrEqual(1);
+  expect(surface).toEqual(picture);
+  await user.until("the mouse in the full screen", `${inside}.pointerLockElement?.id === 'overlayInput'`);
+  await user.picture("live-full-screen");
+  await page.evaluate("document.exitFullscreen()");
+  await page.evaluate(`${inside}.exitPointerLock()`);
+  await user.until("the cover after the full screen", "document.querySelector('[data-test=live-hold]')");
+  expect((await places()).picture).toEqual(before.picture);
+  expect(user.errors).toEqual([]);
+}, 60000);
+
 test("a crash shows its reason on a phone too, and goes to the agent when the user asks", async () => {
   const user = await open({ width: 390, height: 844 });
   await user.click("Play", "[data-test=live-play]");

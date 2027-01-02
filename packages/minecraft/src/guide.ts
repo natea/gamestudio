@@ -108,7 +108,7 @@ export const STEPS: GuideStep[] = [
       "In the launcher, choose the Fabric entry next to the Play button, then Play. In the CurseForge app, press Play on your profile. Then choose Singleplayer, Create New World, set Game Mode to Creative, and create the world.",
       "Walk with W, A, S and D, look around with the mouse, and jump with Space. Press Space twice to fly.",
       "Press E to open the Creative inventory. Choose the compass tab at the top right and type your item's name. Click the item, click a slot in the bottom row, and press E to close.",
-      "Turn the mouse wheel until the item is in your hand. The right mouse button uses it.",
+      "Turn the mouse wheel until the item is in your hand. The right mouse button uses it. On a Mac without one, hold Control and click.",
       "To place a creature, press E and search for its spawn egg, such as fox spawn egg. Put the egg in the bottom row, point at the ground and press the right mouse button.",
     ],
     picture: "creative",
