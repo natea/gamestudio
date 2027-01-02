@@ -10,7 +10,7 @@ On the server you need:
 
 - Tailscale, with the server's name on your network.
 - Git, and Chromium's headless shell for the playtests: `bunx playwright install --only-shell chromium`. The full Chromium can hang on a server without a screen, so the headless shell is used when both are there.
-- A coding agent, signed in. See [Choose a coding agent](install.md#choose-a-coding-agent). Over ssh, open the sign-in link on your own computer.
+- A coding agent, signed in. [Set up the coding agents](coding-agents.md) has the commands for a server. Over ssh, open the sign-in link on your own computer.
 - For Minecraft mods: `sudo apt install unzip xvfb`. The studio downloads the rest after you agree in the browser. See [Make Minecraft mods](install.md#make-minecraft-mods).
 - Lingering, so services run with nobody logged in: `loginctl enable-linger`.
 

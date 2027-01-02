@@ -21,7 +21,27 @@ else if (agent === "claude" && args[0] === "auth") out(JSON.stringify({ loggedIn
 else if (agent === "codex" && args[0] === "login") out(existsSync(join(here, "signed-out")) ? "Not logged in" : "Logged in using ChatGPT");
 else if (agent === "grok" && args.includes("status")) out(existsSync(join(here, "signed-out")) ? "Not logged in" : "✓ Logged in as tester");
 else if (agent === "opencode" && args[0] === "auth") out(existsSync(join(here, "signed-out")) ? "" : "OpenAI    OAuth    stored");
-else {
+else if (agent === "opencode" && args[0] === "models") out("anthropic/claude-opus-5-6\nopenai/gpt-6.3-astra\nupdating the list");
+else if (agent === "codex" && args[0] === "debug")
+  out(
+    JSON.stringify({
+      models: [
+        { slug: "gpt-6.3-astra", display_name: "GPT-6.3-Astra", description: "Most capable.", visibility: "list" },
+        { slug: "codex-auto-review", display_name: "Codex Auto Review", visibility: "hide" },
+      ],
+    }),
+  );
+else if (agent === "claude" && args.includes("--input-format")) {
+  const asked = JSON.parse(await Bun.stdin.text());
+  const models = [
+    { value: "default", displayName: "Default (recommended)", resolvedModel: "claude-opus-5-6" },
+    { value: "opus", displayName: "Opus 5.6", resolvedModel: "claude-opus-5-6", description: "For complex work" },
+    { value: "sonnet", displayName: "Sonnet 5.6", resolvedModel: "claude-sonnet-5-6", description: "Most efficient" },
+  ];
+  out(JSON.stringify({ type: "system", subtype: "hook_started" }));
+  if (asked.request.subtype === "initialize" && !existsSync(join(here, "changed")))
+    out(JSON.stringify({ type: "control_response", response: { subtype: "success", response: { models } } }));
+} else {
   const stdin = await Bun.stdin.text();
   const calls = existsSync(join(here, "calls.json")) ? JSON.parse(readFileSync(join(here, "calls.json"), "utf8")) : [];
   calls.push({

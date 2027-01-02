@@ -102,7 +102,7 @@ button.quiet:hover:not(:disabled) {
   outline: 2px solid var(--go);
   outline-offset: 2px;
 }
-input:not([type="checkbox"]),
+input:not([type="checkbox"], [type="radio"]),
 select,
 textarea {
   width: 100%;
@@ -850,32 +850,6 @@ th {
   color: var(--soft);
 }
 
-dialog {
-  width: min(38rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--ground);
-  color: var(--ink);
-  padding: 1.25rem;
-}
-dialog::backdrop {
-  background: rgb(10 14 17 / 0.55);
-}
-dialog > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-dialog section {
-  border-top: 1px solid var(--line);
-  margin-top: 1rem;
-  padding-top: 1rem;
-}
-dialog h3 {
-  margin-bottom: 0.6rem;
-}
-
 @media (max-width: 52rem) {
   .project {
     grid-template-columns: 1fr;
@@ -907,30 +881,33 @@ form.inline.dragging {
   border-radius: 8px;
 }
 .agents {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.4rem;
+  border-top: 1px solid var(--line);
 }
 .agents li {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  padding: 0.7rem 0;
   display: grid;
-  gap: 0.4rem;
-}
-.agents li.chosen {
-  border-color: var(--go);
+  gap: 0.35rem;
 }
 .agents label.check {
   grid-template-columns: auto auto 1fr;
   align-items: center;
+  min-height: 1.6rem;
 }
-.agents input[type="radio"] {
+/* In line with the agent's name. */
+.agents li > :not(label) {
+  margin-left: 1.7rem;
+}
+.agents form {
+  width: auto;
+  padding: 0.4rem 0 0.3rem;
+}
+input[type="radio"] {
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
+  flex: none;
+  accent-color: var(--go);
 }
 .badge {
   justify-self: end;
@@ -941,7 +918,7 @@ form.inline.dragging {
   color: var(--go);
   opacity: 1;
 }
-.setup [data-test="agents"] {
+.setup :is([data-test="agents"], .service) {
   width: 100%;
 }
 .itch-page {
@@ -1031,6 +1008,297 @@ form.inline.dragging {
 
 .warn-text {
   color: var(--warn);
+}
+
+.view {
+  display: contents;
+}
+.hint {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.hint,
+.about {
+  font-size: 0.93rem;
+}
+
+dialog {
+  width: min(38rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--ground);
+  color: var(--ink);
+  padding: 1.25rem;
+}
+dialog::backdrop {
+  background: rgb(10 14 17 / 0.55);
+}
+dialog > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+dialog section {
+  border-top: 1px solid var(--line);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+dialog h3 {
+  margin-bottom: 0.6rem;
+}
+
+/* Settings: what works at the top, and one part at a time below. */
+#app:has(.settings) {
+  height: auto;
+  min-height: 100dvh;
+}
+.settings {
+  width: min(82rem, 100%);
+  margin: 0 auto;
+  padding: 1.75rem clamp(1rem, 3vw, 2.5rem) 4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.settings h1:focus,
+.settings h2:focus {
+  outline: none;
+}
+.mark {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  fill: none;
+  stroke-width: 1.5;
+  stroke: var(--soft);
+}
+.mark path {
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mark.ready circle {
+  fill: var(--go);
+  stroke: var(--go);
+}
+.mark.ready path {
+  stroke: var(--go-ink);
+}
+.mark.broken circle {
+  fill: var(--warn);
+  stroke: var(--warn);
+}
+.mark.broken path {
+  stroke: var(--sheet);
+}
+.mark.checking circle {
+  stroke-dasharray: 3 3;
+}
+.checklist {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1.1rem 1.25rem 0.5rem;
+}
+.checklist > p {
+  color: var(--soft);
+  max-width: 70ch;
+}
+.checklist ul {
+  margin-top: 0.8rem;
+  columns: 2;
+  column-gap: 3rem;
+}
+.checklist li {
+  break-inside: avoid;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 3.75rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+}
+.checklist li > div:not(.by) {
+  display: grid;
+}
+.checklist strong {
+  font-weight: 600;
+}
+.checklist li > div:not(.by) span {
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+.checklist [data-standing="broken"] > div:not(.by) span {
+  color: var(--warn);
+}
+.by {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.6rem;
+}
+.by select {
+  width: auto;
+  max-width: 16rem;
+  padding: 0.35rem 0.5rem;
+}
+.sections {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 1rem 2.5rem;
+  align-items: start;
+  margin-top: 0.75rem;
+}
+.sections > nav {
+  display: grid;
+  gap: 0.15rem;
+  position: sticky;
+  top: 1rem;
+}
+.sections > nav button {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 2.6rem;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
+.sections > nav button > span {
+  display: grid;
+  line-height: 1.35;
+}
+.sections > nav small {
+  color: var(--soft);
+  font-size: 0.82rem;
+}
+.sections > nav button:hover {
+  background: var(--sheet);
+}
+.sections > nav [aria-current] {
+  background: var(--sheet);
+  border-color: var(--line);
+  font-weight: 600;
+}
+.sections > nav [aria-current] small {
+  font-weight: 400;
+}
+/* The first five are services; the rest are about the studio. */
+.sections > nav button:nth-child(6) {
+  margin-top: 0.9rem;
+}
+.sections > section {
+  scroll-margin-top: 1rem;
+  container-type: inline-size;
+}
+.sections h2 {
+  margin-bottom: 0.9rem;
+  scroll-margin-top: 1rem;
+}
+.service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem 3rem;
+  align-items: start;
+}
+@container (min-width: 46rem) {
+  .service {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+.about {
+  color: var(--soft);
+  display: grid;
+  gap: 0.6rem;
+  max-width: 65ch;
+}
+.about h4 {
+  margin: 0.5rem 0 -0.45rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+.lead,
+.prose {
+  max-width: 68ch;
+}
+.fields {
+  max-width: 32rem;
+}
+.fields input[type="number"] {
+  max-width: 7rem;
+}
+.check small {
+  display: block;
+  color: var(--soft);
+  font-size: 0.93rem;
+}
+.settings code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  border: 0;
+  margin: 0 0 0.5rem;
+  padding: 0;
+}
+.ways legend {
+  padding: 0;
+  margin-bottom: 0.3rem;
+  font-weight: 600;
+}
+.ways label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.8rem;
+}
+.ways span:not(.warn-text) {
+  color: var(--go);
+}
+.ways span {
+  font-size: 0.87rem;
+}
+.sure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+@media (max-width: 62rem) {
+  .checklist ul {
+    columns: 1;
+  }
+}
+@media (max-width: 46rem) {
+  .sections {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .sections > nav {
+    position: static;
+    grid-template-columns: 1fr 1fr;
+  }
+  .sections > nav button {
+    padding-inline: 0.4rem;
+  }
+  .sections > nav button:nth-child(6) {
+    margin-top: 0;
+  }
+  .sections > section {
+    border-top: 1px solid var(--line);
+    padding-top: 1.25rem;
+  }
+  .by select {
+    max-width: 10.5rem;
+  }
 }
 button.link {
   border: 0;

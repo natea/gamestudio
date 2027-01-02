@@ -1,6 +1,11 @@
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { CliRunner, PROTECTED, type RunnerOptions, type Stream, toolFrom } from "./cli.ts";
-import type { AgentRun } from "./runner.ts";
+import { runProgram } from "./process.ts";
+import type { AgentModel, AgentRun } from "./runner.ts";
+
+/** Project settings only, and no MCP servers: a game must not depend on this user's setup. */
+const OWN_SETUP = ["--setting-sources", "project", "--strict-mcp-config"];
 
 export class ClaudeRunner extends CliRunner {
   constructor(options: RunnerOptions) {
@@ -13,12 +18,30 @@ export class ClaudeRunner extends CliRunner {
     return status.loggedIn === true;
   }
 
+  /** The greeting Claude Code's own SDK opens with. It answers with the account's models, and ends without a prompt. */
+  protected async listModels(): Promise<AgentModel[]> {
+    mkdirSync(this.tools, { recursive: true });
+    const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence"];
+    const { out } = await runProgram([...this.command, ...args, ...OWN_SETUP], {
+      cwd: this.tools,
+      env: this.env,
+      signal: AbortSignal.timeout(20000),
+      input: `${JSON.stringify({ type: "control_request", request_id: "models", request: { subtype: "initialize" } })}\n`,
+    });
+    const answer = out.split("\n").find((line) => line.includes('"control_response"'));
+    type Listed = { value: string; displayName: string; description?: string; resolvedModel?: string };
+    const listed: Listed[] = JSON.parse(answer ?? "{}").response?.response?.models ?? [];
+    const usual = listed.find((one) => one.value === "default")?.resolvedModel;
+    const models = listed.filter((one) => one.value !== "default");
+    const first = models.find((one) => usual && one.resolvedModel === usual);
+    return models.map((one) => ({ name: one.value, label: one.displayName, about: one.description, isDefault: one === first }));
+  }
+
   protected start(options: AgentRun) {
     const args = [
       "-p",
       ...["--output-format", "stream-json", "--verbose"],
-      // Project settings only, and no MCP servers: a game must not depend on this user's setup.
-      ...["--setting-sources", "project", "--strict-mcp-config"],
+      ...OWN_SETUP,
       // Edits inside the project are fine. Any other command is refused, because nobody is there to answer.
       ...["--permission-mode", "acceptEdits"],
       ...["--tools", "Read,Edit,Write,Glob,Grep,Bash,Skill"],

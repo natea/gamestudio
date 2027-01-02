@@ -2,6 +2,7 @@ import { basename, join } from "node:path";
 import {
   AGENTS,
   type AgentId,
+  type AgentModel,
   type AgentRunner,
   type AgentStatus,
   agentInfo,
@@ -304,6 +305,12 @@ export class Studio {
     const status = await this.runner().detect();
     this.agents.set(status.id ?? this.agentId, status);
     return status;
+  }
+
+  /** What the agent offers this account, asked each time so that new models show up. Empty when it can't say. */
+  async agentModels(id: unknown): Promise<AgentModel[]> {
+    if (!isAgentId(id)) throw new core.StudioError("Choose one of the coding agents in the list.");
+    return (await this.runner(id).models?.()) ?? [];
   }
 
   async setAgent(id: unknown) {

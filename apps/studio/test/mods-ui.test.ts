@@ -141,6 +141,7 @@ test("a release is made, tokens are saved, and each store is confirmed on its ow
   expect(await user.text()).toContain("1.0.0+26.4.1");
 
   await user.click("Open Settings", "[data-test=store-curseforge]");
+  await user.until("the Minecraft part", "document.querySelector('[data-test=section-minecraft]').getAttribute('aria-current')");
   for (const store of ["modrinth", "curseforge"]) {
     await user.fill(`[data-test=token-${store}] input`, made.stores.token);
     await user.click("Save", `[data-test=token-${store}]`);
@@ -148,7 +149,7 @@ test("a release is made, tokens are saved, and each store is confirmed on its ow
   }
   expect(await user.page.evaluate<string>("document.documentElement.outerHTML")).not.toContain(made.stores.token);
   await user.picture("mod-tokens");
-  await user.click("Close");
+  await user.click("← Back to the game");
 
   // A public project on Modrinth is refused, with the rule.
   made.stores.project.status = "approved";

@@ -23,6 +23,7 @@ test("pictures are made with the Higgsfield plan's sign-in, after the user appro
   const user = await openStudio(made.server.url);
   ends.push(() => user.page.close());
   await user.click("No WanGP");
+  await user.click("Higgsfield");
 
   // Not signed in: the studio says what to run, and nothing changes.
   cli.state.signedIn = false;
@@ -42,7 +43,7 @@ test("pictures are made with the Higgsfield plan's sign-in, after the user appro
   await user.see("A picture costs about $0.025.");
   await user.fill("[data-test=plan-model]", "gpt_image_2_6");
   await user.see("A picture costs about $0.037.");
-  await user.click("Close");
+  await user.click("← Back to your games");
   await user.see("Higgsfield ready");
 
   agent.next = ({ root }) => writePlan(root);

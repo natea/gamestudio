@@ -136,12 +136,13 @@ test("assets are approved, followed, compared, redone, held back and released", 
   const user = await browse(server.url);
 
   // The user asks to approve each asset, as with a paid service, from the settings.
-  await user.click("Settings and about");
+  await user.click("Settings");
+  await user.click("How games are made");
   await user.page.evaluate(`document.querySelector('[data-test=ask-before-making]').click()`);
   await user.until("the setting saved", `document.querySelector('[data-test=ask-before-making]').checked`);
   expect(studio.settings.askBeforeMaking).toBe(true);
-  await user.click("Close", "dialog");
-  await user.until("the settings to close", `!document.querySelector('dialog[open]')`);
+  await user.click("← Back to your games");
+  await user.until("the settings to close", `!document.querySelector('.settings')`);
 
   await user.fill("#description", "A fox collects glowing berries in a forest");
   await user.click("Make the game");

@@ -29,6 +29,8 @@ test("pictures are made with a Higgsfield key alone, and only after the user app
   const user = await openStudio(made.server.url);
   ends.push(() => user.page.close());
   await user.click("No WanGP");
+  await user.click("Higgsfield");
+  await user.page.evaluate("document.querySelector('[data-test=way-key]').click()");
   await user.fill("[data-test=higgsfield-key]", "wrong:key");
   await user.click("Connect API key", "[data-test=higgsfield]");
   await user.see("does not know this key (401");
@@ -37,7 +39,7 @@ test("pictures are made with a Higgsfield key alone, and only after the user app
   await user.click("Connect API key", "[data-test=higgsfield]");
   await user.see("Higgsfield accepts your key. A picture costs up to about $0.010.");
   expect([...secrets.values.values()]).toEqual([KEY]);
-  await user.click("Close");
+  await user.click("← Back to your games");
   await user.see("Higgsfield ready");
 
   agent.next = ({ root }) => writePlan(root);

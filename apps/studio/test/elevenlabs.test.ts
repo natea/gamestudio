@@ -123,6 +123,7 @@ test("the user connects ElevenLabs in Settings, approves a sound next to music t
   const user = await openStudio(made.server.url);
   ends.push(() => user.page.close());
   await user.click("No WanGP");
+  await user.click("ElevenLabs");
   for (const said of [
     "The descriptions of your sounds and music are sent to ElevenLabs.",
     "Each sound or track costs credits from your own ElevenLabs plan",
@@ -138,7 +139,7 @@ test("the user connects ElevenLabs in Settings, approves a sound next to music t
   await user.see("ElevenLabs accepts your key. Plan: creator. 99,000 credits left.");
   expect([...secrets.values.values()]).toEqual([KEY]);
   expect(await user.page.evaluate("document.querySelector('[data-test=sounds]').value")).toBe("elevenlabs");
-  await user.click("Close");
+  await user.click("← Back to your games");
 
   agent.next = ({ root }) =>
     writeFileSync(
@@ -172,9 +173,11 @@ test("the user connects ElevenLabs in Settings, approves a sound next to music t
   // Settings shows what is left, and removing the key sends sound effects back to WanGP.
   await until("the game", async () => !(await project.state()).work);
   await user.click("No WanGP");
+  await user.click("ElevenLabs");
   await user.see("Plan: creator. 98,900 credits left.");
-  await user.click("Remove key", "[data-test=elevenlabs]");
-  await user.see("Not connected. Add your API key.");
+  await user.click("Disconnect", "[data-test=elevenlabs]");
+  await user.click("Yes, disconnect", "[data-test=elevenlabs]");
+  await user.until("the key gone", "!document.querySelector('[data-test=elevenlabs-status]')");
   expect(secrets.values.size).toBe(0);
   expect(studio.state()).toMatchObject({ sounds: "wangp", elevenlabs: null, makes: [] });
   expect(user.errors).toEqual([]);

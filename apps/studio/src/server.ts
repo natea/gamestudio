@@ -105,6 +105,7 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
       }),
     );
   }
+  if (parts[0] === "agent" && parts[1] === "models" && !get) return done(await studio.agentModels(body.agent));
   if (parts[0] === "agent" && !get) {
     if (body.agent !== undefined) return done(await studio.setAgent(body.agent));
     await studio.checkAgents();

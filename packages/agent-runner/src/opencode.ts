@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CliRunner, PROTECTED, type RunnerOptions, type Stream, toolFrom } from "./cli.ts";
 import { contextFor, findModel, LEAST_CONTEXT } from "./models.ts";
-import type { AgentRun, AgentStatus } from "./runner.ts";
+import type { AgentModel, AgentRun, AgentStatus } from "./runner.ts";
 
 /** OpenCode's own permission rules: edits anywhere but the studio's files, and only the build, playtest and ls commands. */
 export function openCodePermissions(reads?: string) {
@@ -75,6 +75,15 @@ export class OpenCodeRunner extends CliRunner {
     if (this.model?.server) return true;
     const run = await this.ask("auth", "list");
     return run.code === 0 && /\bstored\b/i.test(`${run.out}\n${run.err}`);
+  }
+
+  protected async listModels(): Promise<AgentModel[]> {
+    const { out } = await this.ask("models");
+    return out
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /^[^\s/]+\/\S+$/.test(line))
+      .map((name) => ({ name, label: name }));
   }
 
   protected start(options: AgentRun) {
