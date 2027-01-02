@@ -1,4 +1,3 @@
-import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 /** Runs an action, showing that it is busy and what went wrong. */
@@ -27,22 +26,6 @@ export const Problem = ({ text }: { text: string }) =>
       {text}
     </p>
   ) : null;
-
-export function Dialog({ title, close, children }: { title: string; close: () => void; children: ComponentChildren }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => ref.current?.showModal(), []);
-  return (
-    <dialog ref={ref} onClose={close} aria-label={title}>
-      <header>
-        <h2>{title}</h2>
-        <button type="button" class="quiet" onClick={() => ref.current?.close()}>
-          Close
-        </button>
-      </header>
-      {children}
-    </dialog>
-  );
-}
 
 export const time = (seconds: number) =>
   seconds < 60

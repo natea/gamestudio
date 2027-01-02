@@ -68,7 +68,7 @@ test("in the browser: name a model, and moving to another server starts a new co
 
   const user = await openStudio(made.server.url);
   ends.push(() => user.page.close());
-  await user.click("Settings and about");
+  await user.click("Settings");
   await user.until("the model form", `document.querySelector('[data-test=model-name]')`);
   await user.fill("[data-test=model-name]", "sonnet");
   await user.click("Save model");
@@ -100,7 +100,7 @@ test("in the browser: choose a model from the agent's own list, type another, an
   };
   const shows = (value: string) =>
     user.until(`the menu at "${value}"`, `document.querySelector('[data-test=model-menu]')?.value === ${JSON.stringify(value)}`);
-  await user.click("Settings and about");
+  await user.click("Settings");
   await shows("");
   const menu = await user.page.evaluate<string[]>(
     "[...document.querySelectorAll('[data-test=model-menu] option')].map((one) => one.innerText)",

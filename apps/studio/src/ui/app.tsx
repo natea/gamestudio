@@ -4,6 +4,7 @@ import { get, openLink, type ProjectState, post, type StudioState } from "./api.
 import { Assets } from "./assets.tsx";
 import { AttachButton, Chips, MessageFiles, pasted, useAttachments, useDrop } from "./attach.tsx";
 import { Elapsed, Problem, useAction } from "./bits.tsx";
+import { firstSection, SECTIONS, type Section } from "./checklist.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
 import { History, Release } from "./release.tsx";
@@ -44,10 +45,31 @@ const TABS = ["Play", "Assets", "History", "Release"] as const;
 const LABEL = document.body.dataset.label ?? "";
 const Label = () => (LABEL ? <strong data-test="label">{LABEL}</strong> : null);
 
+/** Which part of Settings is open, kept in the browser's history so that Back leaves it and a reload stays on it. */
+function useSettings() {
+  const now = () => {
+    const open = (history.state as { settings?: string } | null)?.settings;
+    return SECTIONS.find(([id]) => id === open)?.[0] ?? null;
+  };
+  const [section, setSection] = useState<Section | null>(now);
+  useEffect(() => {
+    const moved = () => setSection(now());
+    addEventListener("popstate", moved);
+    return () => removeEventListener("popstate", moved);
+  }, []);
+  const show = (next: Section | null) => {
+    if (!next) return history.back();
+    if (now()) history.replaceState({ settings: next }, "");
+    else history.pushState({ settings: next }, "");
+    setSection(next);
+  };
+  return [section, show] as const;
+}
+
 function App() {
   const studio = usePolled<StudioState>("state", 3000);
   const [id, setId] = useState<string | null>(sessionStorage.getItem("project"));
-  const [settings, setSettings] = useState(false);
+  const [settings, show] = useSettings();
   const open = (next: string | null) => {
     if (next) sessionStorage.setItem("project", next);
     else sessionStorage.removeItem("project");
@@ -68,14 +90,18 @@ function App() {
   // The one that makes the pictures, which is what most games wait for.
   const maker =
     state.pictures === "higgsfield"
-      ? { name: "Higgsfield", health: state.higgsfield?.health }
+      ? { name: "Higgsfield", section: "higgsfield" as const, health: state.higgsfield?.health }
       : state.pictures === "higgsfield-plan"
-        ? { name: "Higgsfield", health: state.higgsfieldPlan?.health }
-        : { name: state.host ? "WanGP" : "", health: state.host?.health };
+        ? { name: "Higgsfield", section: "higgsfield" as const, health: state.higgsfieldPlan?.health }
+        : { name: state.host ? "WanGP" : "", section: "wangp" as const, health: state.host?.health };
   return (
     <>
       <nav class={LABEL ? "top labelled" : "top"}>
-        {id ? (
+        {settings ? (
+          <button type="button" class="quiet" onClick={() => show(null)} data-test="leave-settings">
+            {id ? "← Back to the game" : "← Back to your games"}
+          </button>
+        ) : id ? (
           <button type="button" class="quiet" onClick={() => open(null)}>
             ← All games
           </button>
@@ -84,27 +110,34 @@ function App() {
         )}
         <Label />
         <span class="space" />
-        <button type="button" class="quiet" onClick={() => setSettings(true)} data-test="settings">
-          <i class={`dot ${maker.health?.ready ? "on" : ""}`} />
-          {maker.name
-            ? maker.health?.ready
-              ? `${maker.name} ready`
-              : maker.health
-                ? `${maker.name} not ready`
-                : `Checking ${maker.name}`
-            : "No WanGP"}
-        </button>
-        <button type="button" class="quiet" onClick={() => setSettings(true)}>
-          Settings and about
-        </button>
+        {!settings && (
+          <>
+            <button type="button" class="quiet" onClick={() => show(maker.section)} data-test="settings">
+              <i class={`dot ${maker.health?.ready ? "on" : ""}`} />
+              {maker.name
+                ? maker.health?.ready
+                  ? `${maker.name} ready`
+                  : maker.health
+                    ? `${maker.name} not ready`
+                    : `Checking ${maker.name}`
+                : "No WanGP"}
+            </button>
+            <button type="button" class="quiet" onClick={() => show(firstSection(state))}>
+              Settings
+            </button>
+          </>
+        )}
       </nav>
       <Problem text={studio.error} />
-      {id ? (
-        <Project id={id} studio={state} leave={() => open(null)} connect={() => setSettings(true)} />
-      ) : (
-        <Home state={state} refresh={studio.refresh} open={open} />
-      )}
-      {settings && <Settings state={state} refresh={studio.refresh} close={() => setSettings(false)} />}
+      {/* The game and the words being typed stay as they are behind Settings. */}
+      <div class="view" hidden={settings !== null}>
+        {id ? (
+          <Project id={id} studio={state} leave={() => open(null)} connect={() => show(maker.section)} />
+        ) : (
+          <Home state={state} refresh={studio.refresh} open={open} />
+        )}
+      </div>
+      {settings && <Settings state={state} refresh={studio.refresh} section={settings} show={show} />}
     </>
   );
 }

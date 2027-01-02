@@ -125,7 +125,7 @@ test("in the browser: switch agents in Settings, change the game, and see the sw
   await user.see("First playable version");
   const history = await user.page.evaluate<string>("document.querySelector('.history').innerText");
 
-  await user.click("Settings and about");
+  await user.click("Settings");
   await user.until("the agent list", `document.querySelector('[data-test=agent-codex]')`);
   await user.see("Ready, 9.9.9");
   await user.see("OpenCode isn't installed. Get it from https://opencode.ai");
@@ -133,7 +133,8 @@ test("in the browser: switch agents in Settings, change the game, and see the sw
   await user.page.evaluate(`document.querySelector('[data-test=agent-codex]').click()`);
   await user.until("Codex to be chosen", `document.querySelector('[data-test=agent-codex]').checked`);
   expect(made.home.load().agent).toBe("codex");
-  await user.page.evaluate(`document.querySelector('dialog').close()`);
+  await user.click("← Back to the game");
+  await user.until("the game again", "!document.querySelector('.settings')");
 
   made.second.next = ({ root }) => edit(root, "src/main.ts", (text) => `${text}\n// by codex\n`);
   await user.fill(".chat textarea", "Make the berries glow");
