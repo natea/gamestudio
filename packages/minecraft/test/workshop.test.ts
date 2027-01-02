@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { linuxSupport, Workshop, type WorkshopOptions } from "../src/index.ts";
+import { askStudio, linuxSupport, Workshop, type WorkshopOptions } from "../src/index.ts";
 import { FakeGradle, resources } from "./stand-ins.ts";
 
 const ends: (() => void)[] = [];
@@ -122,4 +122,33 @@ test("one build or test runs at a time", async () => {
   const [first, second] = await Promise.allSettled(waiting);
   expect(first!.status).toBe("fulfilled");
   expect(second!.status).toBe("rejected");
+});
+
+test("the agent's tests see the stand-in of a planned picture, and hear what is wrong with the list", async () => {
+  const { made, gradle, folder } = await workshop();
+  const { createProject, openProject } = await import("@studio/core");
+  const { root } = await createProject(join(folder, "mods"), resources, { kind: "minecraft", description: "A Minecraft mod with a ruby" });
+  const info = openProject(root);
+  const picture = join(root, `src/main/resources/assets/${info.kind === "minecraft" ? info.minecraft.id : ""}/textures/item/ruby.png`);
+  const plan = (name: string) => {
+    mkdirSync(join(root, "assets"), { recursive: true });
+    const ruby = { id: "ruby", use: { kind: "item", name }, purpose: "The ruby", description: "A red gem" };
+    writeFileSync(join(root, "assets/plan.json"), JSON.stringify([ruby]));
+  };
+  const seen: boolean[] = [];
+  gradle.before = async () => void seen.push(existsSync(picture));
+  const stop = made.help(root);
+  ends.push(stop);
+  const said: string[] = [];
+  const ask = () => askStudio(root, "playtest", { say: (text) => void said.push(text), every: 20 });
+
+  plan("Ruby Gem");
+  expect(await ask()).toBe(1);
+  expect(said.join("\n")).toContain("The list of pictures needs a change first");
+  expect(gradle.asked).toEqual([]);
+
+  plan("ruby");
+  expect(await ask()).toBe(0);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.every(Boolean)).toBe(true);
 });

@@ -43,13 +43,21 @@ const GROUPS = [
 ] as const;
 type Group = (typeof GROUPS)[number]["id"];
 function groupOf(asset: AssetState): Group {
-  if (ACTIVE.includes(asset.job?.state ?? "")) return "making";
+  if (ACTIVE.includes(asset.job?.state ?? "") || asset.trial?.state === "waiting") return "making";
+  if (asset.trial) return "attention";
   if (asset.proposal) return "todo";
   if (asset.current) return "done";
   return asset.problem || asset.needs.length ? "attention" : "todo";
 }
 /** The words on an asset's own label. An asset that was made but is not used says so, since the game still shows its placeholder. */
 function standing(asset: AssetState): { text: string; tone: "done" | "todo" } {
+  if (asset.use) {
+    const { trial, current } = asset;
+    if (trial?.state === "waiting") return { text: trial.testing ? "Being tested in the game" : "Waiting for its test", tone: "todo" };
+    if (trial?.state === "held") return { text: "Needs your choice", tone: "todo" };
+    if (current) return { text: asset.proposal ? "In the mod, new version proposed" : "In the mod", tone: "done" };
+    return { text: asset.versions.length ? "Made, not used yet" : "Stand-in", tone: "todo" };
+  }
   if (asset.current) return { text: asset.proposal ? "In the game, new version proposed" : "In the game", tone: "done" };
   return { text: asset.versions.length ? "Made, not used yet" : "Not made yet", tone: "todo" };
 }
@@ -63,6 +71,8 @@ const STATE: Record<string, string> = {
   quarantined: "Held back",
   cancelled: "Cancelled",
 };
+
+const pixels = (size: number) => `${size}×${size}`;
 
 /** Text with its web addresses made into links that open in a new tab. A closing full stop stays text. */
 function Linked({ text }: { text: string }) {
@@ -124,7 +134,8 @@ function useNear(element: { current: HTMLElement | null }) {
   return near;
 }
 
-function Media({ path, type, format, label }: { path: string; type: string; format: string; label: string }) {
+function Media(props: { path: string; type: string; format: string; label: string; look?: "pixels" | "wall" }) {
+  const { path, type, format, label, look } = props;
   const [url, setUrl] = useState("");
   const [problem, setProblem] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -175,7 +186,9 @@ function Media({ path, type, format, label }: { path: string; type: string; form
   if (type === "model") return <canvas ref={canvas} aria-label={`${label}. Drag to turn it.`} />;
   // biome-ignore lint/a11y/useMediaCaption: generated music and effects have no words to caption.
   if (SOUND.includes(type)) return <audio controls src={url} aria-label={label} />;
-  return <img src={url} alt={label} />;
+  // A wall of one block, which shows whether its edges fit together.
+  if (look === "wall") return <span class="wall" role="img" aria-label={label} style={{ backgroundImage: `url(${url})` }} />;
+  return <img src={url} alt={label} class={look} />;
 }
 
 export function Assets({
@@ -203,7 +216,10 @@ export function Assets({
   const { busy, error, run } = useAction();
   const base = `projects/${state.id}`;
   const open = state.assets.filter(
-    (asset) => (asset.proposal || (!asset.current && !asset.problem)) && !asset.needs.length && !ACTIVE.includes(asset.job?.state ?? ""),
+    (asset) =>
+      (asset.proposal || (!asset.current && !asset.problem && !(asset.use && asset.versions.length))) &&
+      !asset.needs.length &&
+      !ACTIVE.includes(asset.job?.state ?? ""),
   );
   // The types this game has, in the order they are always listed. One type alone needs no choice.
   const kinds = Object.keys(KIND).filter((type) => state.assets.some((asset) => asset.type === type));
@@ -224,12 +240,13 @@ export function Assets({
     tracks.length ? `${tracks.length === 1 ? "1 music track" : `${tracks.length} music tracks`} of about ${seconds} seconds` : "",
   ].filter(Boolean);
   const missing = [...new Set(open.filter((asset) => !makeable.includes(asset)).map((asset) => KIND[asset.type]!.toLowerCase()))];
-  const held = state.assets.filter((asset) => !asset.current && (asset.problem || asset.needs.length)).length;
+  const held = state.assets.filter((asset) => groupOf(asset) === "attention").length;
+  const thing = state.mod ? "mod" : "game";
   const proposed = open.filter((asset) => asset.proposal).length;
   const placeholders = open.length - proposed;
   const summary = open.length
     ? [
-        placeholders ? `${placeholders} still ${placeholders === 1 ? "uses" : "use"} a placeholder.` : "",
+        placeholders ? `${placeholders} still ${placeholders === 1 ? "uses" : "use"} a ${state.mod ? "stand-in" : "placeholder"}.` : "",
         proposed ? `${proposed} new ${proposed === 1 ? "version is" : "versions are"} proposed.` : "",
         askFirst ? "Nothing is made until you approve it." : "",
         makeable.length && makeable.length < open.length
@@ -251,6 +268,13 @@ export function Assets({
       : "Nothing is waiting for your approval.";
   const made = state.assets.filter((asset) => asset.current).length;
   const toggle = (id: string) => setLeft(left.includes(id) ? left.filter((one) => one !== id) : [...left, id]);
+  if (!state.assets.length && state.mod)
+    return (
+      <p class="blank">
+        This mod uses only Minecraft's own pictures. Ask in the chat for an item or block that looks like nothing in the game, and its
+        picture is listed here.
+      </p>
+    );
   if (!state.assets.length) return <p class="blank">The assets this game needs are listed here once its first version is ready.</p>;
   return (
     <div class="assets">
@@ -259,7 +283,7 @@ export function Assets({
           <h2>Assets</h2>
           <p>
             <strong data-test="made">
-              {made} of {state.assets.length} {made === 1 ? "is" : "are"} in the game.
+              {made} of {state.assets.length} {made === 1 ? "is" : "are"} in the {thing}.
             </strong>{" "}
             {summary}
           </p>
@@ -307,7 +331,7 @@ export function Assets({
           return [
             <li key={id} class={`group ${id}`} data-group={id}>
               <h3>
-                {title} <small>{rows.length}</small>
+                {title.replace("game", thing)} <small>{rows.length}</small>
               </h3>
             </li>,
             ...rows.map((asset) => (
@@ -316,6 +340,13 @@ export function Assets({
                 asset={asset}
                 state={state}
                 hostReady={makes.includes(asset.type)}
+                charge={
+                  paid.includes(asset.type) && asset.use
+                    ? price
+                      ? `Higgsfield charges up to about $${price.toFixed(3)} for this.`
+                      : "Higgsfield charges for this."
+                    : ""
+                }
                 refresh={refresh}
                 chosen={makeable.includes(asset) ? chosen.includes(asset.id) : null}
                 toggle={() => toggle(asset.id)}
@@ -360,20 +391,22 @@ function AssetRow(props: {
   asset: AssetState;
   state: ProjectState;
   hostReady: boolean;
+  /** What a new picture costs, in a sentence. */
+  charge: string;
   refresh: () => void;
   chosen: boolean | null;
   toggle: () => void;
 }) {
-  const { asset, state, hostReady, refresh, chosen, toggle } = props;
-  const { job } = asset;
+  const { asset, state, hostReady, charge, refresh, chosen, toggle } = props;
+  const { job, use, trial } = asset;
   const [mode, setMode] = useState<"" | "redo" | "edit" | "own">("");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const references = useAttachments(state.id, /\.(png|jpe?g|webp)$/i);
   const drop = useDrop(references);
   const { busy: acting, error, run } = useAction();
-  // Only one thing changes the game at a time.
-  const busy = acting || state.work !== null;
+  // Only one thing changes the game at a time. A mod's pictures can also be chosen while others are tested.
+  const busy = acting || (state.work !== null && !(use && state.work.kind === "pictures"));
   const base = `projects/${state.id}`;
   const active = ACTIVE.includes(job?.state ?? "");
   const act = (action: string, body: object) =>
@@ -426,7 +459,7 @@ function AssetRow(props: {
         )}
         <div>
           <h3>
-            {asset.id} <small>{KIND[asset.type]}</small>
+            {asset.id} <small>{use ? `${use.kind === "item" ? "Item" : "Block"} picture, ${pixels(use.size)}` : KIND[asset.type]}</small>
           </h3>
           <p>{asset.description}</p>
           <p class="purpose">{asset.purpose}</p>
@@ -462,7 +495,38 @@ function AssetRow(props: {
       {job?.error && job.state !== "ready" && (
         <div class="note warn" data-test="reason">
           <p>{job.error}</p>
-          {job.state === "quarantined" && <p>The game still uses what it had before.</p>}
+          {job.state === "quarantined" && <p>The {use ? "mod" : "game"} still uses what it had before.</p>}
+        </div>
+      )}
+      {trial?.state === "failed" && (
+        <div class="note warn" data-test="trial">
+          <p>Version {trial.version} is not in the mod, because the mod didn't pass its test with it.</p>
+          <p class="why">{trial.why}</p>
+          <p class="row">
+            <button type="button" disabled={busy} onClick={() => act("use", { id: asset.id, version: trial.version, anyway: true })}>
+              Test it again by itself
+            </button>
+          </p>
+        </div>
+      )}
+      {trial?.state === "held" && (
+        <div class="note warn" data-test="trial">
+          <p>
+            Version {trial.version} is not in the mod yet. {trial.why}
+          </p>
+          <p class="row">
+            {asset.versions.find((one) => one.n === trial.version)?.pixel?.size === 16 && (
+              <button type="button" disabled={busy} onClick={() => act("size", { id: asset.id, version: trial.version, size: 32 })}>
+                Try 32×32
+              </button>
+            )}
+            <button type="button" disabled={active || !hostReady || busy || asset.needs.length > 0} onClick={() => show("redo")}>
+              Make a new picture
+            </button>
+            <button type="button" disabled={busy} onClick={() => act("use", { id: asset.id, version: trial.version, anyway: true })}>
+              Use it anyway
+            </button>
+          </p>
         </div>
       )}
       {barred.map((finding) => (
@@ -488,26 +552,57 @@ function AssetRow(props: {
       {(asset.versions.length > 0 || job?.kept) && (
         <div class="versions">
           {asset.versions.map((version) => (
-            <figure key={version.n} class={version.n === asset.current ? "current" : ""}>
+            <figure key={version.n} class={`${version.n === asset.current ? "current" : ""} ${use ? `both ${use.kind}` : ""}`}>
               <Media
                 path={`${base}/file/${asset.id}/${version.n}`}
                 type={asset.type}
                 format={version.facts.format}
-                label={`${asset.id}, version ${version.n}`}
+                label={`${asset.id}, version ${version.n}${use ? ", the original" : ""}`}
               />
+              {version.pixel && (
+                <Media
+                  path={`${base}/file/${asset.id}/${version.n}/pixel`}
+                  type="texture"
+                  format="png"
+                  look="pixels"
+                  label={`${asset.id}, version ${version.n}, as it looks in the game`}
+                />
+              )}
+              {version.pixel && use?.kind === "block" && (
+                <Media
+                  path={`${base}/file/${asset.id}/${version.n}/pixel`}
+                  type="texture"
+                  format="png"
+                  look="wall"
+                  label={`A wall of ${asset.id}, version ${version.n}`}
+                />
+              )}
               <figcaption>
                 <span>
                   Version {version.n}
+                  {version.pixel ? `, ${pixels(version.pixel.size)}` : ""}
                   {version.provenance.source === "user" ? ", yours" : ""}
                 </span>
                 {version.n === asset.current ? (
-                  <strong>In the game</strong>
+                  <strong>In the {use ? "mod" : "game"}</strong>
+                ) : trial?.state === "waiting" && trial.version === version.n ? (
+                  <strong>{trial.testing ? "Being tested" : "Waiting"}</strong>
                 ) : (
-                  <button type="button" class="quiet" disabled={busy} onClick={() => act("use", { id: asset.id, version: version.n })}>
-                    Use this
+                  <button
+                    type="button"
+                    class="quiet"
+                    disabled={busy}
+                    onClick={() => act("use", { id: asset.id, version: version.n, anyway: true })}
+                  >
+                    {version.pixel?.problem ? "Use it anyway" : "Use this"}
                   </button>
                 )}
               </figcaption>
+              {version.pixel?.seam && (
+                <p class="seam" data-test="seam">
+                  Its edges don't fit together, so a wall of these blocks will show lines.
+                </p>
+              )}
             </figure>
           ))}
           {job?.kept && (
@@ -519,7 +614,7 @@ function AssetRow(props: {
                 label={`${asset.id}, not used`}
               />
               <figcaption>
-                <span>Not in the game</span>
+                <span>Not in the {use ? "mod" : "game"}</span>
               </figcaption>
             </figure>
           )}
@@ -542,12 +637,23 @@ function AssetRow(props: {
         <button type="button" class="quiet" onClick={() => show("own")}>
           Use my own file
         </button>
-        {asset.current > 0 && (
-          <button type="button" class="quiet" disabled={busy} onClick={() => act("use", { id: asset.id, version: 0 })}>
-            Back to placeholder
+        {use && (
+          <button
+            type="button"
+            class="quiet"
+            disabled={busy || active || trial?.state === "waiting"}
+            title={use.size === 16 ? "Finer than Minecraft's own pictures, which are 16×16" : "The size of Minecraft's own pictures"}
+            onClick={() => act("size", { id: asset.id, size: use.size === 16 ? 32 : 16 })}
+          >
+            Make it {pixels(use.size === 16 ? 32 : 16)}
           </button>
         )}
-        {asset.current > 0 && ["image", "sprite", "texture"].includes(asset.type) && (
+        {asset.current > 0 && (
+          <button type="button" class="quiet" disabled={busy} onClick={() => act("use", { id: asset.id, version: 0 })}>
+            Back to {use ? "the stand-in" : "placeholder"}
+          </button>
+        )}
+        {!use && asset.current > 0 && ["image", "sprite", "texture"].includes(asset.type) && (
           <button
             type="button"
             class="quiet"
@@ -569,13 +675,21 @@ function AssetRow(props: {
           {...(mode === "redo" ? drop.handlers : {})}
         >
           {mode === "own" && (
-            <input type="file" required aria-label="File" onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)} />
+            <input
+              type="file"
+              required
+              accept={use ? "image/png" : undefined}
+              aria-label="File"
+              onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
+            />
           )}
           <label>
             {mode === "redo"
               ? "What should change? (optional)"
               : mode === "edit"
-                ? "What it should look or sound like"
+                ? use
+                  ? "What it should look like"
+                  : "What it should look or sound like"
                 : "License, or who made it"}
             <input
               value={text}
@@ -591,6 +705,7 @@ function AssetRow(props: {
               <AttachButton attachments={references} label="Add a reference picture" accept="image/png,image/jpeg,image/webp" />
             </>
           )}
+          {mode === "redo" && charge && <p class="charge">{charge}</p>}
           <button type="submit" class="main" disabled={busy || (mode === "redo" && references.waiting)}>
             {mode === "redo" ? "Make again" : mode === "edit" ? "Save" : "Add file"}
           </button>

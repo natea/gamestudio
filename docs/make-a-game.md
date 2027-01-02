@@ -101,9 +101,24 @@ The studio has its own guide for this, with what to click in Minecraft if you ha
 What to know:
 
 - The studio makes Fabric mods for one Minecraft version at a time. It doesn't make server plugins, NeoForge mods or add-ons for Bedrock Edition.
-- The coding agent can reuse Minecraft's own pictures and sounds, and can't draw new ones. Files you attach show it what you mean. They don't become part of the mod.
+- New items and blocks can have their own pictures: see [Pictures for a mod](#pictures-for-a-mod). For creatures, worn armor, moving pictures and sounds, a mod uses Minecraft's own.
+- Files you attach show the coding agent what you mean. They don't become part of the mod.
 - A mod can do anything on a player's computer that the player can, and a coding agent wrote it. Play it yourself before you share it.
 - Minecraft's [license](https://www.minecraft.net/en-us/eula) lets you share mods you made, but not sell them. Don't start a mod's name with Minecraft.
+
+### Pictures for a mod
+
+The coding agent uses Minecraft's own pictures where they fit. For an item or block that looks like nothing in the game, it lists a new picture on the **Assets** tab. Until that picture is made, the mod shows a checkered stand-in, so you can play it at once.
+
+- **Make it.** WanGP or Higgsfield draws a large picture, and the studio turns it into pixel art with hard edges and at most 12 colors. Higgsfield costs credits, so nothing is sent before you choose **Make**, and the price is shown first.
+- **Use my own file.** Any PNG picture works. One that already has the right size, such as 16×16, goes in without a changed pixel. The studio asks for its license.
+- **Choose the size.** 16×16 is the size of Minecraft's own pictures. 32×32 shows more, and looks finer than the blocks around it. Changing the size uses the large picture again and costs nothing.
+- **Decide about thin things.** When too little of a picture is left, such as a bow without its string, the studio holds it back. You can try 32×32, have a new picture made, or use it anyway.
+- **Look at the seams.** A block is also shown three by three. The studio warns you when its edges don't fit together.
+
+Every new picture is tested in the real game first, which takes one to three minutes. Pictures that arrive together are tested together. If the mod fails, it keeps the pictures it had. Earlier versions stay on the tab, and you can go back to any of them.
+
+A release needs all its pictures, so the studio refuses one that still has a stand-in. Don't use AI-made pictures for the mod's icon or its page: Modrinth forbids them.
 
 ### Release a mod
 

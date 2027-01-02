@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openProject, readJson, StudioError, saveProject, writeJson } from "@studio/core";
+import { loadManifest, openProject, readJson, StudioError, saveProject, texturePath, writeJson } from "@studio/core";
 import type { ModFile, ModTest } from "./checks.ts";
 import { LICENSES } from "./guide.ts";
 
@@ -95,16 +95,28 @@ export interface ModRelease {
   changelog: string;
   license: string;
   environment: string;
-  /** Pictures and sounds of the mod's own, for the AI disclosure. */
+  /** Pictures and sounds of the mod's own that the studio has no record of, for the AI disclosure. */
   ownAssets: number;
+  /** Pictures in use that the studio had made by AI. Missing in releases from before it could. */
+  aiPictures?: number;
   made: string;
 }
 
-/** Pictures and sounds that come with the mod. */
-export function countAssets(root: string): number {
-  const folder = join(root, "src/main/resources/assets");
-  if (!existsSync(folder)) return 0;
-  return readdirSync(folder, { recursive: true }).filter((name) => /\.(png|ogg)$/i.test(String(name))).length;
+/** The pictures in use, by what the studio's records say about them, and every other picture or sound that comes with the mod. */
+export function countAssets(root: string, mod: string): Pick<ModRelease, "ownAssets" | "aiPictures"> {
+  const known = new Map<string, "generated" | "user">();
+  for (const { use, versions, current } of loadManifest(root).assets) {
+    const version = versions.find(({ n }) => n === current);
+    if (use && version) known.set(texturePath(mod, use), version.provenance.source);
+  }
+  const folder = "src/main/resources/assets";
+  const files = existsSync(join(root, folder))
+    ? readdirSync(join(root, folder), { recursive: true }).map((name) => `${folder}/${String(name).replaceAll("\\", "/")}`)
+    : [];
+  return {
+    ownAssets: files.filter((name) => /\.(png|ogg)$/i.test(name) && !known.has(name)).length,
+    aiPictures: [...known.values()].filter((source) => source === "generated").length,
+  };
 }
 
 /**
@@ -122,6 +134,11 @@ export async function makeModRelease(
   if (!isVersion(version)) throw new StudioError("Use a version such as 1.1.0.");
   if (!info.minecraft.license || !existsSync(join(root, "LICENSE")))
     throw new StudioError("Choose a license first. Both stores ask for one.");
+  const missing = loadManifest(root).assets.filter(({ use, current }) => use && !current);
+  if (missing.length)
+    throw new StudioError(
+      `${missing.map(({ id }) => id).join(", ")} ${missing.length > 1 ? "still have stand-ins" : "still has a stand-in"} for a picture. Make ${missing.length > 1 ? "them" : "it"} or use your own on the Assets tab first.`,
+    );
   const changelog = changelogFor(root, version);
   if (!changelog)
     throw new StudioError(
@@ -155,7 +172,7 @@ export async function makeModRelease(
       changelog,
       license: file.license,
       environment: file.environment,
-      ownAssets: countAssets(root),
+      ...countAssets(root, info.minecraft.id),
       made: new Date().toISOString(),
     };
   } finally {
@@ -173,15 +190,17 @@ function checkFile(file: ModFile, full: string) {
 }
 
 /** Which AI disclosures to tick on Modrinth. The studio knows its agent wrote the code and the words in the mod. */
-export function disclosures(release: Pick<ModRelease, "ownAssets">): { name: string; why: string }[] {
+export function disclosures({ ownAssets, aiPictures = 0 }: Pick<ModRelease, "ownAssets" | "aiPictures">): { name: string; why: string }[] {
   return [
     { name: "AI-generated code", why: "The coding agent wrote it." },
     { name: "AI-generated text", why: "The coding agent wrote the names and descriptions in the mod." },
-    ...(release.ownAssets
+    ...(aiPictures || ownAssets
       ? [
           {
             name: "AI-generated assets",
-            why: `The mod has ${release.ownAssets} pictures or sounds of its own. Leave this out if you made them all yourself.`,
+            why: aiPictures
+              ? `AI made ${aiPictures} of the mod's item and block pictures.`
+              : `The mod has ${ownAssets} pictures or sounds of its own. Leave this out if you made them all yourself.`,
           },
         ]
       : []),

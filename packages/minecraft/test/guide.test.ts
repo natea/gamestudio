@@ -27,6 +27,7 @@ test("the steps go from an idea to sharing, and tell the truth about stores", ()
   expect(STEPS.map(({ title }) => title)).toEqual([
     "Describe your mod",
     "Ask for a change",
+    "Give it its own look",
     "Install Fabric on your computer",
     "Put the mod in the game",
     "Try it in a Creative world",
@@ -35,7 +36,9 @@ test("the steps go from an idea to sharing, and tell the truth about stores", ()
   const share = STEPS.at(-1)!.text.join(" ");
   for (const words of ["don't need a GitHub", "Modrinth doesn't list mods publicly when AI wrote them", "can't sell a mod"])
     expect(share).toContain(words);
-  expect(STEPS[4]!.text.join(" ")).toContain("fox spawn egg");
+  expect(STEPS[5]!.text.join(" ")).toContain("fox spawn egg");
+  const look = STEPS[2]!.text.join(" ");
+  for (const words of ["made by AI", "Use my own file", "16×16", "32×32", "can't be made yet"]) expect(look).toContain(words);
   expect(RULES_CHECKED).toMatch(/^\d{4}-\d\d-\d\d$/);
   expect(STORE_RULES).toHaveLength(3);
 });

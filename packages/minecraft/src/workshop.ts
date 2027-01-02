@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statfsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Checks, cleanEnv, runProgram } from "@studio/agent-runner";
-import { createProject, MINECRAFT, type Resources, readJson, StudioError, writeJson } from "@studio/core";
+import { createProject, MINECRAFT, type Resources, readJson, StudioError, tryPlan, writeJson } from "@studio/core";
 import { type Answer, answerAgent } from "./ask.ts";
 import { buildMod, type Gradle, type ModTest, testFolder, testMod } from "./checks.ts";
 
@@ -197,6 +197,8 @@ export class Workshop implements ModWorkshop {
 
   help(root: string) {
     return answerAgent(root, async (wanted, signal): Promise<Answer> => {
+      const wrong = tryPlan(root);
+      if (wrong.length) return { ok: false, text: `The list of pictures needs a change first:\n${wrong.join("\n")}` };
       const built = wanted === "build" && (await this.checks.build(root, signal));
       if (built) return { ok: built.ok, text: built.ok ? "The mod and its tests compile." : `The build failed:\n${built.error}` };
       const tested = await this.checks.playtest(root, signal);

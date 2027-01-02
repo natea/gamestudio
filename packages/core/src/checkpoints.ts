@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { texturePlaces } from "./textures.ts";
 import { StudioError } from "./types.ts";
 
 export interface Checkpoint {
@@ -97,10 +98,13 @@ async function keepSettings(root: string, from: string) {
 
 /** Undo any change the agent made to records only the studio may write. */
 export async function protectRecords(root: string) {
-  for (const path of ["studio.json", "assets/manifest.json", "assets/versions", "public/assets"]) {
+  const undo = async (path: string) => {
     await git(root, "checkout", "HEAD", "--", path).catch(() => {});
     await git(root, "clean", "-fdq", "--", path);
-  }
+  };
+  for (const path of ["studio.json", "assets/manifest.json", "assets/versions", "public/assets"]) await undo(path);
+  // By the list as it was before the agent, which is back now.
+  for (const path of texturePlaces(root)) await undo(path);
 }
 
 /**
@@ -142,7 +146,7 @@ function fingerprints(root: string): Map<string, number | bigint> {
     if (!entries) return found.set(relative(root, path).replaceAll("\\", "/"), Bun.hash(readFileSync(path)));
     for (const entry of entries) walk(join(path, entry.name));
   };
-  for (const name of WATCHED) walk(join(root, name));
+  for (const name of [...WATCHED, ...texturePlaces(root)]) walk(join(root, name));
   return found;
 }
 
