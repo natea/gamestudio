@@ -103,7 +103,7 @@ The studio has its own guide for this, with what to click in Minecraft if you ha
 
 The real game runs on the studio's computer, and the Play tab shows it with picture, sound, mouse and keyboard. You don't need Minecraft on the computer you sit at. The first time, the studio asks before it downloads the program that sends the picture, 48 MB.
 
-- **Play.** Choose **Play**, wait about 15 seconds, and click the picture. Now the mouse belongs to the game.
+- **Play.** Choose **Play**, wait about 15 seconds, and click the picture. Now the mouse belongs to the game. On a Mac, Control and a click is a right click.
 - **Get the mouse back.** Press Escape. The game pauses. In full screen, hold Escape to leave. To go on, click the picture and choose **Back to Game**.
 - **Change it while you play.** Ask in the conversation. You keep playing the old version until the new one has passed its tests. Then the game saves, restarts and puts you back in the same world.
 - **The world.** Each mod has its own flat Creative world, with commands on. What you build stays. **Fresh world** deletes it after asking. When a version has fewer items or blocks than the one you played before, the world is copied first, because Minecraft drops what it doesn't know.
