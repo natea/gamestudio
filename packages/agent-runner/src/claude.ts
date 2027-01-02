@@ -46,7 +46,12 @@ export class ClaudeRunner extends CliRunner {
       ...["--permission-mode", "acceptEdits"],
       ...["--tools", "Read,Edit,Write,Glob,Grep,Bash,Skill"],
       ...["--allowedTools", "Bash(bun run build),Bash(playtest),Bash(ls:*),Skill"],
-      ...["--disallowedTools", [...PROTECTED.map((path) => `Edit(./${path})`), "Bash(git:*)"].join(",")],
+      ...[
+        "--disallowedTools",
+        // Two slashes mean a path from the top of the disk.
+        [...PROTECTED.map((path) => `Edit(./${path})`), ...(options.reads ? [`Edit(/${options.reads}/**)`] : []), "Bash(git:*)"].join(","),
+      ],
+      ...(options.reads ? ["--add-dir", options.reads] : []),
       ...this.modelArgs(),
       ...(options.session ? ["--resume", options.session] : []),
     ];
@@ -54,7 +59,14 @@ export class ClaudeRunner extends CliRunner {
     return {
       args,
       input: options.prompt,
-      env: process.platform === "win32" ? undefined : { CLAUDE_ENV_FILE: join(this.tools, "path.sh") },
+      env:
+        process.platform === "win32"
+          ? undefined
+          : {
+              CLAUDE_ENV_FILE: join(this.tools, "path.sh"),
+              // Testing a mod takes longer than Claude Code waits for a command by itself.
+              ...(options.reads ? { BASH_DEFAULT_TIMEOUT_MS: "900000", BASH_MAX_TIMEOUT_MS: "1800000" } : {}),
+            },
     };
   }
 

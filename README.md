@@ -52,6 +52,9 @@ bun run package       # programs for macOS, Linux and Windows, in release/
 | `packages/render-wangp`, `plugins/studio_bridge` | Both ends of the connection to WanGP |
 | `templates` | What a new game starts from |
 | `vendor/gamedev-skills` | Pinned guides from [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) |
+| `vendor/minecraft-skills` | Pinned guides for Minecraft mods from [minecraft-agent-skills](https://github.com/Jahrome907/minecraft-agent-skills) |
+| `skills` | Game Studio's own guide for the Minecraft version mods are made for. It wins over the pinned ones |
+| `packages/minecraft` | Building, testing and releasing Minecraft mods |
 | `openspec` | The plan and its tasks |
 
 To check the connection to a real WanGP machine, which makes one picture: `STUDIO_LIVE_HOST=http://127.0.0.1:7860 bun test packages/render-wangp`.
@@ -63,6 +66,7 @@ To check a real coding agent on this computer, which makes two small requests on
 Game Studio stands on two projects made by other people. Thank you to both.
 
 - **[awesome-gamedev-agent-skills](https://gamedev-skills.github.io/awesome-gamedev-agent-skills/)** by [Abhishek Barali](https://github.com/AbhishekBarali) and the [gamedev-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) contributors: the game development guides the coding agent follows. A pinned copy is in `vendor/gamedev-skills`, with its license.
+- **[minecraft-agent-skills](https://github.com/Jahrome907/minecraft-agent-skills)** by Jahrome907: 13 guides for Minecraft mods (MIT license). A pinned copy is in `vendor/minecraft-skills`, with its license. Game Studio is not an official Minecraft product, and is not approved by or associated with Mojang or Microsoft.
 - **[WanGP](https://wangp.ai/)** and its Deepy Prime assistant, by [deepbeepmeep](https://github.com/deepbeepmeep/Wan2GP) and the WanGP community: it runs the open models that make every picture, 3D model, piece of music and voice.
 
 Also thanks to the makers of the open models listed in [packages/core/policy/models.json](packages/core/policy/models.json), of the coding agents, and of Phaser, three.js, Remotion (the explainer video, in `video/`) and itch.io.

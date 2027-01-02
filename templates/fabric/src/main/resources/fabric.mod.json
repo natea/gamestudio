@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "{{MOD}}",
+  "version": "${version}",
+  "name": "{{NAME}}",
+  "description": "Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.",
+  "authors": [],
+  "license": "",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["{{PACKAGE}}.ModMain"],
+    "client": ["{{PACKAGE}}.client.ModClient"]
+  },
+  "depends": {
+    "fabricloader": ">={{LOADER}}",
+    "minecraft": "~{{MINECRAFT}}",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

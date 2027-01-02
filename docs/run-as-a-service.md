@@ -11,6 +11,7 @@ On the server you need:
 - Tailscale, with the server's name on your network.
 - Git, and Chromium's headless shell for the playtests: `bunx playwright install --only-shell chromium`. The full Chromium can hang on a server without a screen, so the headless shell is used when both are there.
 - A coding agent, signed in. [Set up the coding agents](coding-agents.md) has the commands for a server. Over ssh, open the sign-in link on your own computer.
+- For Minecraft mods: `sudo apt install unzip xvfb`. The studio downloads the rest after you agree in the browser. See [Make Minecraft mods](install.md#make-minecraft-mods).
 - Lingering, so services run with nobody logged in: `loginctl enable-linger`.
 
 Then, from a checkout of this repository on your own computer:
@@ -105,6 +106,8 @@ If it doesn't start, the log says why. `Tailscale has no address here yet` means
 
 The service may use up to 32 GB of memory and gives way to other programs on the CPU, so building a game doesn't stop WanGP on the same computer. Change the limits in the unit file and run `scripts/install-service.sh` again.
 
+A Minecraft mod's build and tests run outside the service, one at a time, each with at most 10 GB of memory, 6 processor cores and the lowest priority. They end after 15 minutes at the latest. To see one while it runs: `systemctl --user list-units "gamestudio-mod-*"`.
+
 ## Where keys and passwords are kept
 
 A server has no unlocked keychain, so the service keeps them in `~/.gamestudio/secrets.json`. Only the user it runs as can read that file, but it is not encrypted: anything else running as that user can read it too. They are never in a game's folder, the log or a backup. Settings says which place is in use.
@@ -145,6 +148,8 @@ To restore one game, move what is left of it away on the server, then copy it ba
 ```sh
 rsync -a ~/Backups/game-studio/<date>/Games/<game>/ spark:Games/<game>/
 ```
+
+The Minecraft tools are not in the backup, because the studio can download them again.
 
 ## Publish to itch.io from a server
 

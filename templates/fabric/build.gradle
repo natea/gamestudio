@@ -1,0 +1,73 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+// A mod version names the Minecraft version it is for, such as 1.1.0+26.4.1.
+version = "${mod_version}+${minecraft_version}"
+base.archivesName = '{{MOD}}'
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		'{{MOD}}' {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property 'version', version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	from('LICENSE')
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = '{{MOD}}_test'
+	}
+}
+
+// Game Studio tests a release with the two tasks below: they run the finished mod file itself, not the code it was made from.
+tasks.register('testJar', Jar) {
+	archiveClassifier = 'tests'
+	destinationDirectory = layout.buildDirectory.dir('tests')
+	from sourceSets.gametest.output
+}
+
+tasks.register('testFileOnServer', net.fabricmc.loom.task.prod.ServerProductionRunTask) {
+	mods.from(jar, testJar)
+	jvmArgs.add('-Dfabric-api.gametest')
+	runDir = layout.buildDirectory.dir('run/fileOnServer')
+}
+
+tasks.register('testFileInGame', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+	mods.from(jar, testJar)
+	jvmArgs.add('-Dfabric.client.gametest')
+	runDir = layout.buildDirectory.dir('run/fileInGame')
+}

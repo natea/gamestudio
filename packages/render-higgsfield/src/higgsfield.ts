@@ -363,7 +363,9 @@ function spawnCli(cli: string): Runner {
     try {
       child = Bun.spawn([cli, ...args, "--no-color"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
     } catch {
-      throw new StudioError("The Higgsfield CLI isn't installed. Install it from higgsfield.ai and sign in with `higgsfield auth login`.");
+      throw new StudioError(
+        "The Higgsfield CLI isn't installed. Install it from https://higgsfield.ai/cli and sign in with `higgsfield auth login`.",
+      );
     }
     const timer = setTimeout(() => child.kill(), timeout);
     const [out, err, code] = await Promise.all([

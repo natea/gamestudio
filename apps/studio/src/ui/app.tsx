@@ -4,8 +4,11 @@ import { get, openLink, type ProjectState, post, type StudioState } from "./api.
 import { Assets } from "./assets.tsx";
 import { AttachButton, Chips, MessageFiles, pasted, useAttachments, useDrop } from "./attach.tsx";
 import { Elapsed, Problem, useAction } from "./bits.tsx";
+import { Guide } from "./guide.tsx";
 import { Home } from "./home.tsx";
 import { Markdown } from "./markdown.tsx";
+import { ModPlay } from "./mod.tsx";
+import { ModRelease } from "./mod-release.tsx";
 import { History, Release } from "./release.tsx";
 import { ElevenLabsStatus, HiggsfieldStatus, HostStatus, PlanStatus, Settings } from "./setup.tsx";
 import { Speak, spoken } from "./speak.tsx";
@@ -39,7 +42,6 @@ function usePolled<T>(path: string | null, every: number) {
 }
 
 const TABS = ["Play", "Assets", "History", "Release"] as const;
-
 /** Set with `--label`, so a studio for development can't be mistaken for the one with the real games. */
 const LABEL = document.body.dataset.label ?? "";
 const Label = () => (LABEL ? <strong data-test="label">{LABEL}</strong> : null);
@@ -146,6 +148,8 @@ function Locked({ error }: { error: string }) {
 function Project({ id, studio, leave, connect }: { id: string; studio: StudioState; leave: () => void; connect: () => void }) {
   const { state, error, refresh } = usePolled<ProjectState>(`projects/${id}`, 1000);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Play");
+  const [text, setText] = useState("");
+  const [guide, setGuide] = useState(false);
   if (!state)
     return error ? (
       <main class="home">
@@ -157,13 +161,15 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
     ) : (
       <main class="home">Opening…</main>
     );
-  const waiting = state.assets.filter((asset) => !asset.current && !asset.job).length;
+  const waiting = state.assets.filter((asset) =>
+    asset.use ? asset.trial?.state === "held" || (!asset.versions.length && !asset.job) : !asset.current && !asset.job,
+  ).length;
   // Assets being made turn the count red, so it stands out while they arrive.
   const making = state.assets.filter((asset) => ["queued", "running"].includes(asset.job?.state ?? "")).length;
   const count = waiting || making;
   return (
     <div class="project">
-      <Chat state={state} studio={studio} refresh={refresh} />
+      <Chat state={state} studio={studio} refresh={refresh} text={text} setText={setText} />
       <main>
         <div class="tabs" role="tablist" aria-label={state.info.name}>
           {TABS.map((name) => (
@@ -176,12 +182,24 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
               )}
             </button>
           ))}
+          {state.mod && (
+            <>
+              <span class="space" />
+              <button type="button" class="quiet" onClick={() => setGuide(true)} data-test="open-guide">
+                Guide
+              </button>
+            </>
+          )}
         </div>
         <Problem text={error} />
-        {/* The game stays loaded while another tab is open. */}
-        <div class="stage" hidden={tab !== "Play"}>
-          <Preview state={state} shown={tab === "Play"} />
-        </div>
+        {state.mod ? (
+          tab === "Play" && <ModPlay state={state} guide={() => setGuide(true)} />
+        ) : (
+          // The game stays loaded while another tab is open.
+          <div class="stage" hidden={tab !== "Play"}>
+            <Preview state={state} shown={tab === "Play"} />
+          </div>
+        )}
         {tab !== "Play" && (
           <div class="scroll" role="tabpanel">
             {tab === "Assets" && (
@@ -204,10 +222,23 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
               </>
             )}
             {tab === "History" && <History state={state} refresh={refresh} />}
-            {tab === "Release" && <Release state={state} studio={studio} refresh={refresh} />}
+            {tab === "Release" &&
+              (state.mod ? (
+                <ModRelease state={state} studio={studio} refresh={refresh} connect={connect} />
+              ) : (
+                <Release state={state} studio={studio} refresh={refresh} />
+              ))}
           </div>
         )}
       </main>
+      {guide && (
+        <Guide
+          inMod
+          close={() => setGuide(false)}
+          // What the user has written already stays.
+          use={(example) => setText((now) => (now.trim() ? `${now.trimEnd()}\n${example}` : example))}
+        />
+      )}
     </div>
   );
 }
@@ -270,10 +301,17 @@ function Preview({ state, shown }: { state: ProjectState; shown: boolean }) {
   );
 }
 
-function Chat({ state, studio, refresh }: { state: ProjectState; studio: StudioState; refresh: () => void }) {
+interface ChatProps {
+  state: ProjectState;
+  studio: StudioState;
+  refresh: () => void;
+  text: string;
+  setText: (next: string | ((before: string) => string)) => void;
+}
+
+function Chat({ state, studio, refresh, text, setText }: ChatProps) {
   const { work, messages } = state;
   const { busy, error, run } = useAction();
-  const [text, setText] = useState("");
   const attachments = useAttachments(state.id);
   const drop = useDrop(attachments);
   const list = useRef<HTMLDivElement>(null);
@@ -299,7 +337,11 @@ function Chat({ state, studio, refresh }: { state: ProjectState; studio: StudioS
       )}
       <header>
         <h1>{state.info.name}</h1>
-        <p>{state.info.dimension === "3D" ? "3D, with three.js" : "2D, with Phaser"}</p>
+        {state.info.kind === "minecraft" ? (
+          <p>Mod for Minecraft {state.info.minecraft.version}, with Fabric</p>
+        ) : (
+          <p>{state.info.dimension === "3D" ? "3D, with three.js" : "2D, with Phaser"}</p>
+        )}
       </header>
       <div class="messages" ref={list} aria-live="polite">
         {messages.map((message) => (
@@ -313,7 +355,7 @@ function Chat({ state, studio, refresh }: { state: ProjectState; studio: StudioS
             <div class="row">
               <strong>{work.stage}</strong>
               <Elapsed seconds={work.seconds} />
-              {(work.kind === "request" || work.kind === "page") && (
+              {(work.kind === "request" || work.kind === "page" || work.kind === "pictures") && (
                 <button
                   type="button"
                   onClick={() =>

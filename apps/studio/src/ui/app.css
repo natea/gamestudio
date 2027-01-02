@@ -743,6 +743,46 @@ input[type="checkbox"] {
   /* Light in both themes: most game art is drawn to be seen on a dark game, and is lost on a dark page. */
   background: repeating-conic-gradient(#d3d9dd 0 25%, #eef1f3 0 50%) 0 0 / 16px 16px;
 }
+/* A mod's picture: the original beside what the game shows, ten screen pixels for each of its own. */
+.versions .both {
+  width: auto;
+  display: grid;
+  grid-template-columns: repeat(2, var(--side));
+  --side: 160px;
+}
+.versions .block {
+  grid-template-columns: repeat(3, var(--side));
+}
+.versions .both img,
+.versions .wall {
+  height: var(--side);
+}
+.versions .pixels,
+.versions .wall {
+  image-rendering: pixelated;
+}
+.versions .wall {
+  display: block;
+  border-left: 1px solid var(--line);
+  background-size: calc(100% / 3);
+}
+.versions .both figcaption,
+.versions .seam {
+  grid-column: 1 / -1;
+}
+.versions .seam {
+  padding: 0 0.6rem 0.5rem;
+  color: var(--warn);
+  font-size: 0.87rem;
+}
+.why {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.charge {
+  flex-basis: 100%;
+  color: var(--soft);
+}
 .versions audio {
   display: block;
   width: 100%;
@@ -850,6 +890,9 @@ dialog h3 {
   }
   .chat > header {
     display: none;
+  }
+  .versions .both {
+    --side: 96px;
   }
   .choices {
     grid-template-columns: 1fr 1fr;
@@ -988,4 +1031,97 @@ form.inline.dragging {
 
 .warn-text {
   color: var(--warn);
+}
+button.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--go);
+  text-decoration: underline;
+}
+.facts {
+  width: 100%;
+}
+.facts li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 1rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.facts small {
+  color: var(--soft);
+}
+.steps,
+.bullets {
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.steps {
+  list-style: decimal;
+}
+.bullets {
+  list-style: disc;
+}
+.mod-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+.mod-file span {
+  flex: 1 1 14rem;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.game-shots {
+  display: grid;
+  gap: 1rem;
+}
+.game-shots img,
+.guide img {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+.game-shots figcaption {
+  color: var(--soft);
+  font-size: 0.87rem;
+  margin-top: 0.3rem;
+}
+.guide {
+  margin-top: 1rem;
+  display: grid;
+  gap: 1.6rem;
+}
+.guide li {
+  display: grid;
+  gap: 0.5rem;
+}
+.guide h3 {
+  margin: 0;
+}
+.example {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.7rem 0.9rem;
+  border-radius: 8px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+}
+details {
+  border-bottom: 1px solid var(--line);
+  padding: 0.4rem 0;
+}
+details[open] {
+  padding-bottom: 0.9rem;
+}
+details > :not(summary) {
+  margin-top: 0.5rem;
+}
+summary {
+  cursor: pointer;
 }

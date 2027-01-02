@@ -33,6 +33,8 @@ export interface Settings {
   /** Wait for the user to approve each asset, for example when every job costs money. Off by default. */
   askBeforeMaking?: boolean;
   itch?: Record<string, string>;
+  /** Each mod's pages on the stores. The tokens are in the keychain. */
+  stores?: Record<string, { modrinth?: string; curseforge?: { id: string; name: string } }>;
 }
 
 /** Where passwords live: the system keychain, or a file on a computer that has none. */
@@ -151,7 +153,7 @@ export class Home {
     return join(this.folder, "itch-browser");
   }
 
-  /** Small commands the coding agent may run: `bun` and `playtest`. Both are this program. */
+  /** Small commands the coding agent may run: `bun`, `playtest`, and `mod-build` for the build of a mod. All are this program. */
   tools(command: string[]): string {
     const folder = join(this.folder, "bin");
     mkdirSync(folder, { recursive: true });
@@ -159,6 +161,7 @@ export class Home {
     const scripts = {
       bun: `#!/bin/sh\nBUN_BE_BUN=1 exec ${quote(process.execPath)} "$@"\n`,
       playtest: `#!/bin/sh\nexec ${command.map(quote).join(" ")} --playtest "$PWD"\n`,
+      "mod-build": `#!/bin/sh\nexec ${command.map(quote).join(" ")} --mod-build "$PWD"\n`,
     };
     for (const [name, script] of Object.entries(scripts)) {
       writeFileSync(join(folder, name), script);
