@@ -109,7 +109,7 @@ The real game runs on the studio's computer, and the Play tab shows it with pict
 - **The world.** Each mod has its own flat Creative world, with commands on. What you build stays. **Fresh world** deletes it after asking. When a version has fewer items or blocks than the one you played before, the world is copied first, because Minecraft drops what it doesn't know.
 - **When it crashes,** the tab shows what the game says about it. **Ask the agent to fix it** sends that to the coding agent.
 
-One mod can be played at a time. The game saves and stops after ten minutes without a key or the mouse, and when the computer gets too hot. Don't make pictures with WanGP on the same computer while you play: together they overheated a DGX Spark.
+One mod can be played at a time, in one tab at a time. **Play here** moves the game to the tab you are in. The game saves and stops after ten minutes without a key or the mouse, and when the computer gets too hot. Don't make pictures with WanGP on the same computer while you play: together they overheated a DGX Spark.
 
 From another computer, open the studio's secure address, the one that starts with `https`. Browsers don't give the mouse to a game on other pages. See [Use it from another computer](install.md#use-it-from-another-computer). Touch screens can't play.
 

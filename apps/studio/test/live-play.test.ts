@@ -238,6 +238,36 @@ test("the full screen shows the whole game as large as its shape allows, and one
   expect(user.errors).toEqual([]);
 }, 60000);
 
+test("a second tab leaves the game where it is until the user moves it there", async () => {
+  const one = await open();
+  await one.click("Play", "[data-test=live-play]");
+  await one.until("the game", "document.querySelector('.live iframe')");
+  const two = await open();
+  await two.see("This game is open in another tab");
+  await two.picture("live-elsewhere");
+  // Longer than a new tab takes a game that no tab shows.
+  await Bun.sleep(3500);
+  expect(await two.page.evaluate<boolean>("Boolean(document.querySelector('.live'))")).toBe(false);
+  expect(await one.page.evaluate<boolean>("Boolean(document.querySelector('.live iframe'))")).toBe(true);
+
+  await two.click("Play here");
+  await two.until("the game", "document.querySelector('.live iframe')");
+  await one.see("This game is open in another tab");
+  await one.until("no game", "!document.querySelector('.live')");
+  expect(made.workshop.screen.games).toHaveLength(1);
+
+  // Loading the page again keeps the game in that tab, and closing it lets go.
+  await two.page.evaluate("location.reload()");
+  await Bun.sleep(500);
+  await two.until("the game again", "document.querySelector('.live iframe')");
+  await one.see("This game is open in another tab");
+  await two.page.evaluate("location.href = 'about:blank'");
+  await one.see("no tab shows it");
+  await one.click("Play here");
+  await one.until("the game", "document.querySelector('.live iframe')");
+  expect([...one.errors, ...two.errors]).toEqual([]);
+}, 60000);
+
 test("a crash shows its reason on a phone too, and goes to the agent when the user asks", async () => {
   const user = await open({ width: 390, height: 844 });
   await user.click("Play", "[data-test=live-play]");

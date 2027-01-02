@@ -1,10 +1,15 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { type ProjectState, post, type StudioState, secureLink } from "./api.ts";
+import { type ProjectState, post, type StudioState, sayLast, secureLink } from "./api.ts";
 import { Problem, useAction } from "./bits.tsx";
 import { PlaySetup } from "./mod.tsx";
 
 type Props = { state: ProjectState; studio: StudioState; refresh: () => void };
+
+/** This tab, for the studio. The screen goes to one tab at a time, so the others must not ask for it. */
+const TAB = Math.random().toString(36).slice(2);
+/** A tab that was just opened or loaded again takes a game that no tab shows. The old page may still be letting go of it. */
+const FIRST_SECONDS = 3;
 
 /** The keyboard as browsers that can hold it offer it. TypeScript doesn't know it yet. */
 const keyboard = () => (navigator as { keyboard?: { lock?: () => Promise<void>; unlock?: () => void } }).keyboard;
@@ -179,7 +184,7 @@ export function LivePlay({ state, studio, refresh }: Props) {
 
   const act = (path: string, body: object = {}) =>
     void run(async () => {
-      await post(`projects/${state.id}/play${path}`, body);
+      await post(`projects/${state.id}/play${path}`, { ...body, tab: TAB });
       refresh();
     });
   const tell = () =>
@@ -189,6 +194,22 @@ export function LivePlay({ state, studio, refresh }: Props) {
       refresh();
     });
 
+  const on = ["starting", "playing", "restarting"].includes(phase);
+  const here = mine?.tab === TAB;
+  const free = on && isSecureContext && !mine?.tab;
+  const opened = useRef(Date.now());
+  useEffect(() => {
+    if (free && Date.now() - opened.current < FIRST_SECONDS * 1000) act("/show");
+  }, [free]);
+  useEffect(() => {
+    const leave = () => sayLast(`projects/${state.id}/play/leave`, { tab: TAB });
+    addEventListener("pagehide", leave);
+    return () => {
+      removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [state.id]);
+
   if (!minecraft.supported) return null;
   if (!minecraft.playable)
     return (
@@ -197,10 +218,10 @@ export function LivePlay({ state, studio, refresh }: Props) {
       </section>
     );
 
-  const on = ["starting", "playing", "restarting"].includes(phase);
   const other = live && !mine && ["starting", "playing", "restarting"].includes(live.phase) ? live.project : null;
   const otherName = other && (studio.projects.find((one) => one.id === other)?.name ?? "Another mod");
-  const shown = isSecureContext && (phase === "playing" || (phase === "restarting" && seen));
+  const elsewhere = isSecureContext && phase === "playing" && !here;
+  const shown = isSecureContext && here && (phase === "playing" || (phase === "restarting" && seen));
   const buttons = (
     <>
       {!on && phase !== "stopping" && (
@@ -211,6 +232,11 @@ export function LivePlay({ state, studio, refresh }: Props) {
       {phase === "failed" && mine!.reason && (
         <button type="button" disabled={busy || state.work !== null} onClick={tell}>
           Ask the agent to fix it
+        </button>
+      )}
+      {elsewhere && (
+        <button type="button" class="main" disabled={busy} onClick={() => act("/show")}>
+          Play here
         </button>
       )}
       {on && (
@@ -245,6 +271,13 @@ export function LivePlay({ state, studio, refresh }: Props) {
         <p class="note" role="status" data-test="live-starting">
           <span class="spinner" aria-hidden="true" />
           Starting Minecraft {mine!.version && `with ${mine!.version}`}. This takes about 15 seconds.
+        </p>
+      )}
+      {elsewhere && (
+        <p class="note" role="status" data-test="live-elsewhere">
+          {mine!.tab
+            ? "This game is open in another tab. Play here moves it to this one, and nothing you built is lost."
+            : "The game is running, and no tab shows it."}
         </p>
       )}
       {phase === "stopping" && (

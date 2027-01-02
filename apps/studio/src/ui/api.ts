@@ -44,6 +44,11 @@ const reach = (path: string, options: RequestInit = {}) =>
 export const get = async <T>(path: string) => answer<T>(await reach(path));
 export const post = async <T = object>(path: string, body: object = {}) =>
   answer<T>(await reach(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
+/** Something to say while this page goes away. Nobody waits for the answer. */
+export const sayLast = (path: string, body: object) =>
+  void reach(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" }, keepalive: true }).catch(
+    () => {},
+  );
 export const upload = async (path: string, file: File) => answer(await reach(path, { method: "POST", body: file }));
 export const speech = async (recording: Blob) => answer<{ text: string }>(await reach("speech", { method: "POST", body: recording }));
 
