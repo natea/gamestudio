@@ -42,9 +42,6 @@ function usePolled<T>(path: string | null, every: number) {
 }
 
 const TABS = ["Play", "Assets", "History", "Release"] as const;
-/** Mods use the look and sounds of Minecraft, so there are no assets to make. */
-const MOD_TABS = ["Play", "History", "Release"] as const;
-
 /** Set with `--label`, so a studio for development can't be mistaken for the one with the real games. */
 const LABEL = document.body.dataset.label ?? "";
 const Label = () => (LABEL ? <strong data-test="label">{LABEL}</strong> : null);
@@ -164,7 +161,9 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
     ) : (
       <main class="home">Opening…</main>
     );
-  const waiting = state.assets.filter((asset) => !asset.current && !asset.job).length;
+  const waiting = state.assets.filter((asset) =>
+    asset.use ? asset.trial?.state === "held" || (!asset.versions.length && !asset.job) : !asset.current && !asset.job,
+  ).length;
   // Assets being made turn the count red, so it stands out while they arrive.
   const making = state.assets.filter((asset) => ["queued", "running"].includes(asset.job?.state ?? "")).length;
   const count = waiting || making;
@@ -173,7 +172,7 @@ function Project({ id, studio, leave, connect }: { id: string; studio: StudioSta
       <Chat state={state} studio={studio} refresh={refresh} text={text} setText={setText} />
       <main>
         <div class="tabs" role="tablist" aria-label={state.info.name}>
-          {(state.mod ? MOD_TABS : TABS).map((name) => (
+          {TABS.map((name) => (
             <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
               {name}
               {name === "Assets" && count > 0 && (
@@ -356,7 +355,7 @@ function Chat({ state, studio, refresh, text, setText }: ChatProps) {
             <div class="row">
               <strong>{work.stage}</strong>
               <Elapsed seconds={work.seconds} />
-              {(work.kind === "request" || work.kind === "page") && (
+              {(work.kind === "request" || work.kind === "page" || work.kind === "pictures") && (
                 <button
                   type="button"
                   onClick={() =>

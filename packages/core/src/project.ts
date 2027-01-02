@@ -343,21 +343,36 @@ function skillList(folder: string, kind: Kind): string {
 
 /** Sections of the game instructions that Game Studio owns. Games made before a section existed get it when they open. */
 const STUDIO_SECTIONS = ["## Attached files", "## Asking for a new version of an asset", "## The game's store page"];
+const MOD_SECTIONS = ["## New pictures", "## Asking for a new version of a picture"];
+/** How mods from before they could have their own pictures begin that line. */
+const NO_PICTURES = "- You can't draw pictures or record sounds.";
 
 export function refreshInstructions(root: string, resources: Resources) {
   const path = join(root, "CLAUDE.md");
-  // These sections are about web games.
-  if (!existsSync(path) || (existsSync(infoPath(root)) && openProject(root).kind !== "web")) return;
-  const template = readFileSync(join(resources.templates, "common", "CLAUDE.md"), "utf8");
-  let text = readFileSync(path, "utf8");
-  for (const heading of STUDIO_SECTIONS) {
+  if (!existsSync(path)) return;
+  const info = existsSync(infoPath(root)) ? openProject(root) : null;
+  const mod = info?.kind === "minecraft" ? info.minecraft.id : null;
+  const template = readFileSync(join(resources.templates, mod ? "fabric" : "common", "CLAUDE.md"), "utf8").replaceAll(
+    "{{MOD}}",
+    mod ?? "{{MOD}}",
+  );
+  const before = readFileSync(path, "utf8");
+  let text = before;
+  if (mod) {
+    const line = template.split("\n").find((one) => one.startsWith("- Reuse the game's own pictures"));
+    text = text
+      .split("\n")
+      .map((one) => (line && one.startsWith(NO_PICTURES) ? line : one))
+      .join("\n");
+  }
+  for (const heading of mod ? MOD_SECTIONS : STUDIO_SECTIONS) {
     if (text.includes(heading)) continue;
     const start = template.indexOf(heading);
     if (start < 0) continue;
     const next = template.indexOf("\n## ", start + heading.length);
     text = `${text.trimEnd()}\n\n${template.slice(start, next < 0 ? undefined : next).trim()}\n`;
   }
-  if (text !== readFileSync(path, "utf8")) writeFileSync(path, text);
+  if (text !== before) writeFileSync(path, text);
 }
 
 export function listProjects(parent: string): { root: string; info: ProjectInfo }[] {

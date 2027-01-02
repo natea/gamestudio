@@ -175,8 +175,11 @@ async function api(studio: Studio, request: Request, url: URL): Promise<Response
   return get || parts[2] === "stop" ? answer() : studio.change(parts[1] ?? "", answer);
 }
 
-/** What can be done with a mod. The rest is about assets, itch.io and selling, which only web games have. */
-const MOD_ACTIONS = new Set(["ask", "attach", "stop", "restore", "rename", "license", "release", "store"]);
+/** What can be done with a mod. The rest is about store pages on itch.io, styles and selling, which only web games have. */
+const MOD_ACTIONS = new Set([
+  ...["ask", "attach", "stop", "restore", "rename", "license", "release", "store"],
+  ...["plan", "remove", "generate", "cancel", "use", "upload", "size"],
+]);
 
 async function projects(studio: Studio, request: Request, url: URL, parts: string[], body: Record<string, unknown>): Promise<Response> {
   const done = (value: unknown = {}) => Response.json(value);
@@ -209,7 +212,7 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
     if (!action) return done(await project.state());
     const path =
       action === "file"
-        ? project.file(parts[3]!, Number(parts[4]))
+        ? project.file(parts[3]!, Number(parts[4]), parts[5] === "pixel")
         : action === "kept"
           ? project.keptFile(parts[3]!)
           : action === "attachment"
@@ -276,12 +279,16 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
         const type = text("type") as core.AssetType;
         if (!core.TYPES.includes(type) || !text("description")) throw new core.StudioError("Give the asset a type and a description.");
         const current = core.loadManifest(project.root).assets.find((asset) => asset.id === text("id"));
+        // Only the agent knows which items and blocks there are.
+        if (project.isMod && !current)
+          throw new core.StudioError("Ask in the chat for a new item or block. Its picture then appears here.");
         const limits = { ...current?.limits, ...(body.limits as object) };
         core.planAssets(project.root, [{ id: text("id"), type, purpose: text("purpose"), description: text("description"), limits }]);
       });
       return done();
     case "remove":
-      await project.edit(`Removed ${text("id")}`, () => core.removeAsset(project.root, text("id")));
+      if (project.isMod) await project.removePicture(text("id"));
+      else await project.edit(`Removed ${text("id")}`, () => core.removeAsset(project.root, text("id")));
       return done();
     case "generate":
       project.generate(ids, text("note"), Array.isArray(body.references) ? body.references.map(String) : []);
@@ -290,15 +297,29 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
       await project.assets.cancel(text("job"));
       return done();
     case "use":
+      if (project.isMod) {
+        // Its test takes minutes and can wait for other work, so the page follows it through the project's state.
+        project.usePicture(text("id"), Number(body.version), body.anyway === true);
+        void studio.hold(project.id, () => project.testPictures()).catch((error) => console.error(error));
+        return done();
+      }
       await project.swap(`Changed the version of ${text("id")}`, () => core.useVersion(project.root, text("id"), Number(body.version)));
       return done();
+    case "size": {
+      const size = Number(body.size);
+      if (!project.isMod || (size !== 16 && size !== 32)) throw new core.StudioError("Choose 16×16 or 32×32.");
+      await project.resizePicture(text("id"), size, Number(body.version) || undefined);
+      void studio.hold(project.id, () => project.testPictures()).catch((error) => console.error(error));
+      return done();
+    }
     case "upload": {
       const id = url.searchParams.get("id") ?? "";
       const license = url.searchParams.get("license")?.trim();
       if (!license) throw new core.StudioError("Say what license the file has, or that you made it.");
       const data = await request.bytes();
       const originalName = (url.searchParams.get("name") ?? "file").slice(0, 200);
-      await project.swap(`Added your own file for ${id}`, () =>
+      const label = `Added your own file for ${id}`;
+      const add = () =>
         core.addVersion(project.root, id, data, {
           source: "user",
           date: new Date().toISOString(),
@@ -306,8 +327,11 @@ async function projects(studio: Studio, request: Request, url: URL, parts: strin
           steps: [],
           license,
           originalName,
-        }),
-      );
+        });
+      if (project.isMod) {
+        await project.addPicture(id, label, add);
+        void studio.hold(project.id, () => project.testPictures()).catch((error) => console.error(error));
+      } else await project.swap(label, add);
       return done();
     }
     case "license":

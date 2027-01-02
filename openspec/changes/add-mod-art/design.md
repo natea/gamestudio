@@ -69,6 +69,24 @@ The check compares opposite edges. Blending the edges automatically was rejected
 ### 9. Disclosure follows the records
 `disclosures()` now counts PNG files. It will read the records of the versions in use. Pictures without a record, from older mods, are still counted as AI-made, which is the careful answer.
 
+### What a real mod showed (2027-01-01)
+The packaged studio on the Spark (Linux arm64) had Claude Code make a mod with a gem, a hammer and a lamp block, and then add a sword, a key and a wand. The agent planned exactly those six pictures. Both versions passed in the real game with stand-ins first.
+
+GPT Image 2.6 on the user's Higgsfield plan made six pictures for 4.5 credits, half of the budget. It delivered PNG files of 1024×1024. None failed the readable check, and none was made twice. Measured at 16×16:
+
+| Picture | Area kept | Square filled |
+|---|---|---|
+| Gem | 0.986 | 0.879 |
+| Hammer | 0.921 | 0.355 |
+| Key | 0.926 | 0.352 |
+| Sword | 0.916 | 0.266 |
+| Wand | 0.875 | 0.195 |
+| Lamp (block) | 1.000 | 1.000, no seam |
+
+By eye all six can be told apart in the inventory, so the limits stay at 0.75 kept and 0.12 filled. The thinnest, the wand, is well above both, while the bow and the katana, made without this wording, are below. No picture made with this wording has failed yet, so the limits are still untested on a failure of that kind.
+
+Testing new pictures in the real game took 40 to 50 seconds, for one picture or for two. The sword also passed at 32×32, from the same original and without credits.
+
 ## Risks / Trade-offs
 
 - [Thin subjects stay hard, even with better wording] → The check catches them, and 32×32 or a new picture is one click away.

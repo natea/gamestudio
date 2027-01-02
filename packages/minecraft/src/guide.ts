@@ -52,6 +52,16 @@ export const STEPS: GuideStep[] = [
     example: "Make the whistle work from twice as far away, and let it break after 50 uses.",
   },
   {
+    title: "Give it its own look",
+    text: [
+      "A new item or block can look like something from Minecraft, or get a picture of its own. Say what it looks like when you ask for it. The picture is then listed on the Assets tab, and until it is made the mod shows a checkered stand-in.",
+      "There you have the picture made by AI, or choose Use my own file for one you drew. The studio turns it into pixel art and tries it in the real game before the mod uses it.",
+      "Start with 16×16 pixels, the size of Minecraft's own pictures. 32×32 shows more and looks finer than the rest of the game. Thick, simple shapes work best, because thin parts such as a bowstring disappear.",
+      "Creatures, worn armor, moving pictures and sounds can't be made yet. The mod uses Minecraft's own for those.",
+    ],
+    example: "Add a ruby: a chunky red gem with a dark outline. Give it its own picture, and let me find it in chests.",
+  },
+  {
     title: "Install Fabric on your computer",
     text: [
       "You need Minecraft: Java Edition and its launcher. Fabric is a free program that lets Minecraft load mods.",
@@ -125,7 +135,7 @@ export const SKILLS: SkillEntry[] = [
     use: "builds",
     example: "Make the lantern charm look like a soul lantern in my hand, and give it a name and a short hint.",
     later: true,
-    note: "The agent can reuse the game's own pictures and sounds. It can't draw new ones.",
+    note: "The agent reuses the game's own pictures and sounds, or plans a new item or block picture for you to have made on the Assets tab.",
   },
   {
     skill: "minecraft-world-generation",
@@ -158,7 +168,7 @@ export const SKILLS: SkillEntry[] = [
     use: "advice",
     example: "Describe an icon for this mod that I could draw myself, 16 by 16 pixels, with its colors.",
     later: true,
-    note: "Ideas only. Modrinth forbids AI-made pictures on a mod's page.",
+    note: "Ideas only. Pictures for items and blocks are made on the Assets tab. Draw the icon yourself: Modrinth forbids AI-made pictures on a mod's page.",
   },
   {
     skill: "minecraft-multiloader",

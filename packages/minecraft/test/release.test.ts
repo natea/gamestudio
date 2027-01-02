@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProject, openProject } from "@studio/core";
+import { addVersion, createProject, importPlan, openProject, type Provenance, useVersion } from "@studio/core";
 import {
   changelogFor,
   currentVersion,
@@ -126,4 +126,47 @@ test("the suggested version is the newest one in the changelog", () => {
 test("the disclosure names pictures only when the mod has its own", () => {
   expect(disclosures({ ownAssets: 0 }).map(({ name }) => name)).toEqual(["AI-generated code", "AI-generated text"]);
   expect(disclosures({ ownAssets: 2 })).toHaveLength(3);
+});
+
+const names = (made: Parameters<typeof disclosures>[0]) => disclosures(made).map(({ name }) => name);
+const drawing = readFileSync(join(import.meta.dir, "../../core/test/pictures/fox.png"));
+/** Plans a picture for each name, and puts one from that source in use. */
+function pictures(wanted: Record<string, Provenance["source"] | null>) {
+  setLicense(root, "ARR", "Sam");
+  mkdirSync(join(root, "assets"), { recursive: true });
+  const plan = Object.keys(wanted).map((id) => ({ id, use: { kind: "item", name: id }, purpose: id, description: id }));
+  writeFileSync(join(root, "assets/plan.json"), JSON.stringify(plan));
+  expect(importPlan(root)).toEqual([]);
+  for (const [id, source] of Object.entries(wanted)) {
+    if (!source) continue;
+    addVersion(root, id, drawing, { source, date: "2027-01-01T00:00:00.000Z", models: [], steps: [] });
+    useVersion(root, id, 1);
+  }
+}
+
+test("a release with a stand-in is refused by name, before anything is tested", async () => {
+  pictures({ gem: "generated", ring: null });
+  await refused("1.0.0", "ring still has a stand-in");
+  expect(gradle.asked).toEqual([]);
+});
+
+test.each([
+  ["made by AI", { gem: "generated" }, { ownAssets: 0, aiPictures: 1 }, true],
+  ["the user's own", { gem: "user" }, { ownAssets: 0, aiPictures: 0 }, false],
+  ["both", { gem: "user", ring: "generated" }, { ownAssets: 0, aiPictures: 1 }, true],
+] as const)("pictures that are %s are disclosed from the records", async (_, wanted, counts, ai) => {
+  pictures(wanted);
+  const made = await release("1.0.0");
+  expect(made).toMatchObject(counts);
+  expect(names(made)).toEqual(["AI-generated code", "AI-generated text", ...(ai ? ["AI-generated assets"] : [])]);
+});
+
+test("pictures of an older mod, without a record, still count as made by AI", async () => {
+  pictures({ gem: "user" });
+  const mod = openProject(root);
+  const id = mod.kind === "minecraft" ? mod.minecraft.id : "";
+  writeFileSync(join(root, `src/main/resources/assets/${id}/textures/item/old.png`), drawing);
+  const made = await release("1.0.0");
+  expect(made).toMatchObject({ ownAssets: 1, aiPictures: 0 });
+  expect(names(made)).toContain("AI-generated assets");
 });

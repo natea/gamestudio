@@ -42,6 +42,28 @@ export interface Proposal {
   at: string;
 }
 
+/** A picture on its way into a mod. Testing is not a state here, because a test ends with the studio. */
+export interface Trial {
+  version: number;
+  /** held: it can't be read at its size. failed: the mod didn't pass with it. Both wait for the user. */
+  state: "waiting" | "held" | "failed";
+  why?: string;
+}
+
+interface Trials {
+  waiting: Record<string, Trial>;
+  /** What is in the mod right now only to be tested, and what was there before. Written down, so a restart can put it back. */
+  run?: Record<string, { version: number; before: number; size: core.PixelSize }>;
+}
+
+/** Whether a mod has pictures waiting for their test, without opening it. */
+export function hasPictures(root: string): boolean {
+  const path = join(root, ".studio", "pictures.json");
+  if (!existsSync(path)) return false;
+  const { waiting, run } = core.readJson(path) as Trials;
+  return run !== undefined || Object.values(waiting).some(({ state }) => state === "waiting");
+}
+
 /** The tested mod on the Play tab. */
 export type ShownMod = Omit<ModFile, "path"> & { screenshots: string[]; made: string };
 
@@ -140,7 +162,7 @@ export class OpenProject {
   readonly page: StorePage;
   private talk: Conversation;
   private work: {
-    kind: "request" | "assets" | "restore" | "release" | "page";
+    kind: "request" | "assets" | "pictures" | "restore" | "release" | "page";
     stage: string;
     log: string[];
     started: number;
@@ -195,7 +217,7 @@ export class OpenProject {
     stage: string,
     work: (signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
-    if (this.work) throw new core.StudioError(`The ${this.thing} is being changed right now. Wait for that to finish, or stop it.`);
+    if (this.work) throw this.inUse();
     const stop = new AbortController();
     this.work = { kind, stage, log: [], started: Date.now(), stop };
     try {
@@ -203,6 +225,10 @@ export class OpenProject {
     } finally {
       this.work = null;
     }
+  }
+
+  private inUse() {
+    return new core.StudioError(`The ${this.thing} is being changed right now. Wait for that to finish, or stop it.`);
   }
 
   private stage(text: string) {
@@ -243,6 +269,8 @@ export class OpenProject {
 
   /** After the studio closed in the middle of a change, go back to the last state that worked. */
   async recover() {
+    // A picture's test also ends with the studio. What was there before goes back, and the test starts again by itself.
+    if (this.trials().run) await this.putBack();
     if (!existsSync(this.workPath)) return;
     await core.discardAttempt(this.root);
     rmSync(this.workPath, { force: true });
@@ -284,7 +312,7 @@ export class OpenProject {
   async ask(text: string, files: Attachment[] = []) {
     const attached = this.attachments(files);
     if (!text.trim() && !attached.length) throw new core.StudioError("Write what you want to change.");
-    if (this.work) throw new core.StudioError(`The ${this.thing} is being changed right now. Wait for that to finish, or stop it.`);
+    if (this.work) throw this.inUse();
     const status = await this.tools.agent().runner.detect();
     if (!status.ready) throw new core.StudioError(status.reason);
     const said = text.trim();
@@ -455,6 +483,8 @@ export class OpenProject {
         (asset) =>
           this.makesAlone(asset.type) &&
           !asset.current &&
+          // A mod's picture can be there already, and not be in use.
+          !(asset.use && asset.versions.length) &&
           !tried.has(asset.id) &&
           !core.unsupported(asset) &&
           !core.modelsFor(asset.type, info, this.tools.provider(asset.type) ?? undefined).blockedBy.length,
@@ -465,7 +495,7 @@ export class OpenProject {
       this.assets.approve(ids);
       this.say(
         "studio",
-        `Making ${ids.length} ${ids.length === 1 ? "asset" : "assets"}: ${ids.join(", ")}. Each one enters the game when it is ready.`,
+        `Making ${ids.length} ${ids.length === 1 ? "asset" : "assets"}: ${ids.join(", ")}. Each one enters the ${this.thing} when it is ready.`,
       );
     } catch (error) {
       this.say("problem", error instanceof Error ? error.message : String(error));
@@ -521,11 +551,168 @@ export class OpenProject {
 
   /** Follow asset jobs. Finished files enter the game one batch at a time, never during another change. */
   async tick() {
-    if (!this.assets.active.length) return;
-    await this.assets.tick(false);
-    if (this.work || this.tools.closing?.() || !this.assets.active.some((job) => job.finished)) return;
-    const before = core.loadManifest(this.root);
-    await this.arrive(before, () => this.assets.tick());
+    if (this.assets.active.length) {
+      await this.assets.tick(false);
+      if (!this.work && !this.tools.closing?.() && this.assets.active.some((job) => job.finished)) {
+        if (this.isMod) await this.collect(() => this.assets.tick());
+        else await this.arrive(core.loadManifest(this.root), () => this.assets.tick());
+      }
+    }
+    // Not waited for: a mod's test takes minutes, and other projects are followed by the same clock.
+    void this.testPictures().catch((error) => console.error(error));
+  }
+
+  private get trialPath() {
+    return join(this.root, ".studio", "pictures.json");
+  }
+
+  /** A mod's pictures that are not in it yet, without those whose version is gone, such as after going back to an older mod. */
+  private trials(): Trials {
+    if (!existsSync(this.trialPath)) return { waiting: {} };
+    const { waiting, run } = core.readJson(this.trialPath) as Trials;
+    const { assets } = core.loadManifest(this.root);
+    const there = ([id, { version }]: [string, { version: number }]) =>
+      assets.some((asset) => asset.id === id && (version === 0 || asset.versions.some(({ n }) => n === version)));
+    return { waiting: Object.fromEntries(Object.entries(waiting).filter(there)), ...(run ? { run } : {}) };
+  }
+
+  private saveTrials(change: (trials: Trials) => void) {
+    const trials = this.trials();
+    change(trials);
+    core.writeJson(this.trialPath, trials);
+  }
+
+  /**
+   * Ask for a version of a mod's picture to be used. It is tested with the others that wait, as soon as nothing else changes the mod.
+   * One that can't be read at its size is held back, unless the user wants it anyway.
+   */
+  usePicture(id: string, n: number, anyway = false) {
+    const asset = core.getAsset(core.loadManifest(this.root), id);
+    const version = asset.versions.find((one) => one.n === n);
+    if (!asset.use || (n !== 0 && !version)) throw new core.StudioError(`${id} has no version ${n}.`);
+    const why = anyway ? undefined : version?.pixel?.problem;
+    this.saveTrials(({ waiting, run }) => {
+      if (n === asset.current && !run?.[id]) delete waiting[id];
+      else waiting[id] = why ? { version: n, state: "held", why } : { version: n, state: "waiting" };
+    });
+  }
+
+  /** Add a version of a mod's picture, from the user's own file or in another size. Also during a test, which doesn't look at it. */
+  async addPicture(id: string, label: string, add: () => core.AssetVersion) {
+    let version: core.AssetVersion | undefined;
+    if (this.work?.kind === "pictures") version = add();
+    else
+      await this.edit(label, () => {
+        version = add();
+      });
+    this.usePicture(id, version!.n);
+  }
+
+  /** Makes a mod's picture at another size, from the newest version or the one named. A stand-in just gets its size. */
+  async resizePicture(id: string, size: core.PixelSize, n?: number) {
+    const asset = core.getAsset(core.loadManifest(this.root), id);
+    const from = n || asset.current || asset.versions.at(-1)?.n;
+    if (from) return this.addPicture(id, `Made ${id} ${size}×${size}`, () => core.resizePicture(this.root, id, from, size));
+    await this.edit(`Set the size of ${id}`, () => core.setPictureSize(this.root, id, size));
+  }
+
+  /** A mod's finished pictures become versions. They are not in use yet, so nothing needs a test here. */
+  private async collect(bring: () => Promise<string[]> | string[]) {
+    try {
+      await this.exclusive("assets", "Adding finished pictures", async () => {
+        await core.keepOutsideEdits(this.root);
+        const ids = await bring();
+        if (!ids.length) return;
+        await core.saveCheckpoint(this.root, `Received ${ids.join(", ")}`);
+        const { assets } = core.loadManifest(this.root);
+        for (const id of ids) this.usePicture(id, assets.find((asset) => asset.id === id)!.versions.at(-1)!.n);
+        const { waiting } = this.trials();
+        for (const id of ids)
+          if (waiting[id]?.state === "held")
+            this.say("problem", `The picture for ${id} is not in the mod yet. ${waiting[id].why} Decide on the Assets tab.`);
+      });
+    } catch (error) {
+      this.say("problem", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** Put all waiting pictures in the mod and test it once. It keeps them together, or goes back to what it had. */
+  async testPictures() {
+    if (this.work || this.tools.closing?.() || !existsSync(this.trialPath)) return;
+    const { assets } = core.loadManifest(this.root);
+    const run = Object.fromEntries(
+      Object.entries(this.trials().waiting).flatMap(([id, { version, state }]) => {
+        const asset = assets.find((one) => one.id === id)!;
+        return state === "waiting" ? [[id, { version, before: asset.current, size: asset.use!.size }]] : [];
+      }),
+    );
+    const ids = Object.keys(run);
+    if (!ids.length) return;
+    const names = ids.join(", ");
+    try {
+      await this.exclusive("pictures", "Starting the test", async (signal) => {
+        await core.keepOutsideEdits(this.root);
+        this.saveTrials((trials) => {
+          trials.run = run;
+        });
+        for (const id of ids) core.useVersion(this.root, id, run[id]!.version);
+        const problems = await this.check(ids.length > 1 ? `New pictures: ${names}` : `New picture: ${names}`, signal).catch((error) => [
+          error instanceof Error ? error.message : String(error),
+        ]);
+        if (!problems.length) {
+          this.saveTrials((trials) => {
+            delete trials.run;
+            // The user may have asked for another version during the test.
+            for (const id of ids) if (trials.waiting[id]?.version === run[id]!.version) delete trials.waiting[id];
+          });
+          return this.say("studio", `${names} ${ids.length > 1 ? "are" : "is"} in the mod.`);
+        }
+        const why = signal.aborted ? "You stopped its test." : problems.join("\n");
+        await this.putBack(why);
+        if (signal.aborted) return this.say("studio", "Stopped. The mod still has the pictures it had.");
+        const apart = ids.length > 1 ? " You can try each one again by itself on the Assets tab." : "";
+        this.say("problem", `The mod failed its test with the new ${names}, so it still has the pictures it had.${apart}\n\n${why}`);
+      });
+    } catch (error) {
+      this.say("problem", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** After a test that didn't pass, or that the studio's end cut off when no reason is given. */
+  private async putBack(failed?: string) {
+    const { run = {} } = this.trials();
+    const { assets } = core.loadManifest(this.root);
+    for (const [id, { before, size }] of Object.entries(run)) {
+      if (!assets.some((asset) => asset.id === id)) continue;
+      core.useVersion(this.root, id, before);
+      core.setPictureSize(this.root, id, size);
+    }
+    await core.saveCheckpoint(this.root, "Kept the previous pictures");
+    this.saveTrials((trials) => {
+      delete trials.run;
+      if (failed === undefined) return;
+      for (const [id, { version }] of Object.entries(run))
+        if (trials.waiting[id]?.version === version) trials.waiting[id] = { version, state: "failed", why: failed };
+    });
+  }
+
+  /** Takes a picture out of the list and the mod. Refused while the mod still names it. */
+  async removePicture(id: string) {
+    await this.edit(`Removed ${id}`, () => {
+      const info = core.openProject(this.root);
+      const { use } = core.getAsset(core.loadManifest(this.root), id);
+      const user = use && info.kind === "minecraft" ? core.textureUser(this.root, info.minecraft.id, use) : null;
+      if (user) throw new core.StudioError(`The mod still uses ${id}, in ${user}. Ask in the chat to take it out of the mod first.`);
+      core.removeAsset(this.root, id);
+      // Otherwise the agent's list would bring it back with the next request.
+      const plan = join(this.root, "assets", "plan.json");
+      const planned = existsSync(plan) ? core.readJson(plan) : null;
+      if (Array.isArray(planned))
+        core.writeJson(
+          plan,
+          planned.filter((one) => (one as { id?: string } | null)?.id !== id),
+        );
+    });
   }
 
   private async arrive(before: core.Manifest, bring: () => Promise<string[]> | string[]) {
@@ -548,8 +735,9 @@ export class OpenProject {
 
   /** Files that were held back may be fine after the license list, a condition or the release intent changed. */
   async recheck() {
-    if (this.assets.clearable.length && !this.tools.closing?.())
-      await this.arrive(core.loadManifest(this.root), () => this.assets.recheck());
+    if (!this.assets.clearable.length || this.tools.closing?.()) return;
+    if (this.isMod) await this.collect(() => this.assets.recheck());
+    else await this.arrive(core.loadManifest(this.root), () => this.assets.recheck());
   }
 
   async restore(id: string) {
@@ -863,12 +1051,14 @@ export class OpenProject {
     });
   }
 
-  file(asset: string, n: number): string | null {
+  /** A version's file, or the small picture made from it for a mod. */
+  file(asset: string, n: number, small = false): string | null {
     const version = core
       .loadManifest(this.root)
       .assets.find((one) => one.id === asset)
       ?.versions.find((one) => one.n === n);
-    return version ? join(this.root, version.file) : null;
+    const file = small ? version?.pixel?.file : version?.file;
+    return file ? join(this.root, file) : null;
   }
 
   keptFile(job: string): string | null {
@@ -881,6 +1071,7 @@ export class OpenProject {
     const manifest = core.loadManifest(this.root);
     const jobs = this.assets.list();
     const proposals = this.proposals();
+    const trials = this.trials();
     const checkpoints = await core.listCheckpoints(this.root);
     return {
       id: this.id,
@@ -902,6 +1093,9 @@ export class OpenProject {
         problem: core.unsupported(asset),
         needs: core.modelsFor(asset.type, info, this.tools.provider(asset.type) ?? undefined).blockedBy,
         proposal: proposals[asset.id] ?? null,
+        trial: trials.waiting[asset.id]
+          ? { ...trials.waiting[asset.id]!, testing: trials.run?.[asset.id]?.version === trials.waiting[asset.id]!.version }
+          : null,
         job: jobs.filter((job) => job.asset === asset.id).at(-1) ?? null,
       })),
       problems: core.releaseProblems(manifest.assets, info),

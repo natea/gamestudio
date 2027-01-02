@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { openStudio } from "./browser.ts";
 import { modStudio, WISH } from "./mod-setup.ts";
 
@@ -53,7 +55,7 @@ test("the first mod asks before it downloads anything, then is made, tested and 
   const text = await user.text();
   for (const words of ["26.4.1", "0.20.1 or newer", "0.170.1+26.4.1", "Passed its tests"]) expect(text).toContain(words);
   expect(await user.page.evaluate<string>("[...document.querySelectorAll('[role=tab]')].map((one) => one.innerText).join()")).toBe(
-    "Play,History,Release",
+    "Play,Assets,History,Release",
   );
   await user.picture("mod-play");
   expect(user.errors).toEqual([]);
@@ -219,3 +221,82 @@ test("a lost answer offers to look and to send again, and nothing by itself", as
   expect(made.stores.uploads).toHaveLength(2);
   expect((await made.settled(id)).mod!.uploads).toHaveLength(1);
 }, 60000);
+
+test("the Assets tab of a mod shows each picture large and as the game draws it, with its state and warnings", async () => {
+  await made.ask("limits", { repairs: 1, minutes: 5, askBeforeMaking: true });
+  const scripted = made.agent.next;
+  made.agent.next = async (run) => {
+    mkdirSync(join(run.root, "assets"), { recursive: true });
+    writeFileSync(
+      join(run.root, "assets/plan.json"),
+      JSON.stringify([
+        { id: "fox-charm", use: { kind: "item", name: "fox_charm" }, purpose: "The charm in the hand", description: "A small orange fox" },
+        { id: "long-bow", use: { kind: "item", name: "long_bow" }, purpose: "The bow", description: "A blue ice bow" },
+        { id: "moss-tile", use: { kind: "block", name: "moss_tile" }, purpose: "All sides of the tile", description: "Pale moss" },
+        { id: "ruby", use: { kind: "item", name: "ruby" }, purpose: "The ruby", description: "A chunky red gem" },
+      ]),
+    );
+    await scripted(run);
+  };
+  const id = await made.mod();
+  made.agent.next = scripted;
+  const user = await open();
+  await user.click("Fox whistle");
+  await user.click("Assets");
+  await user.see("0 of 4 are in the mod.");
+  expect(await user.text()).toContain("4 still use a stand-in.");
+  expect(await user.text()).toContain("Connect WanGP or Higgsfield");
+  await user.fits();
+  const drawn: Record<string, string> = { "fox-charm": "fox", "long-bow": "bow", "moss-tile": "bush" };
+  await made.ask("host", { address: "http://127.0.0.1:7860", networkIsPrivate: true });
+  made.provider.file = (request) =>
+    readFileSync(
+      join(
+        import.meta.dir,
+        "../../../packages/core/test/pictures",
+        `${request.asset!.description.includes("bow") ? "bow" : drawn["fox-charm"]}.png`,
+      ),
+    );
+  await user.until("the ruby's box", "document.querySelector('input[aria-label=\"Make ruby\"]')");
+  for (const name of ["ruby", "moss-tile"]) await user.press(`input[aria-label="Make ${name}"]`);
+  await user.click("Make 2 assets");
+  const row = (name: string) => `[data-asset=${name}]`;
+  await user.until("the charm", `document.querySelector('${row("fox-charm")} .current .pixels')`);
+  await user.until("the choice", `document.querySelector('${row("long-bow")} [data-test=trial]')`);
+  const own = await fetch(
+    `http://127.0.0.1:${made.server.port}/api/projects/${id}/upload?${new URLSearchParams({ id: "moss-tile", name: "a.png", license: "CC0" })}`,
+    {
+      method: "POST",
+      body: readFileSync(join(import.meta.dir, "../../../packages/core/test/pictures/bush.png")),
+      headers: { "x-studio-token": made.server.token },
+    },
+  );
+  expect(own.status).toBe(200);
+  await user.until("the tile", `document.querySelector('${row("moss-tile")} .current .wall')`);
+  const style = (selector: string, name: string) =>
+    user.page.evaluate<string>(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${name}`);
+  expect(await style(`${row("fox-charm")} .pixels`, "imageRendering")).toBe("pixelated");
+  expect(
+    await user.page.evaluate<number[]>(`[...document.querySelectorAll('${row("fox-charm")} img')].map((one) => one.naturalWidth)`),
+  ).toEqual([160, 16]);
+  expect(await user.has(`${row("fox-charm")} .wall`)).toBe(false);
+  const bow = await user.page.evaluate<string>(`document.querySelector('${row("long-bow")}').innerText`);
+  for (const words of ["Needs your choice", "Too little of it is left", "Try 32×32", "Make a new picture", "Use it anyway"])
+    expect(bow).toContain(words);
+  expect(await user.page.evaluate<string>(`document.querySelector('${row("ruby")}').innerText`)).toContain("Stand-in");
+  expect(await user.text()).not.toMatch(/in the game yet|placeholder|Make others match/);
+  await user.picture("mod-assets");
+  await user.page.evaluate(`document.querySelector('${row("fox-charm")}').scrollIntoView()`);
+  await user.picture("mod-assets-below");
+  await user.click("Use it anyway", row("long-bow"));
+  await user.until("the bow", `document.querySelector('${row("long-bow")} .current .pixels')`);
+  expect(user.errors).toEqual([]);
+
+  const phone = await open(PHONE);
+  await phone.click("Fox whistle");
+  await phone.click("Assets");
+  await phone.until("the tile", `document.querySelector('${row("moss-tile")} .wall')`);
+  await phone.fits();
+  await phone.page.evaluate(`document.querySelector('${row("moss-tile")}').scrollIntoView()`);
+  await phone.picture("mod-assets-phone");
+}, 90000);

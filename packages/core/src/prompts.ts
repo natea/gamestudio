@@ -5,13 +5,29 @@ import { type Asset, type AssetType, type ProjectInfo, StudioError } from "./typ
 const VISUAL: AssetType[] = ["image", "sprite", "texture", "model"];
 
 /** Things Deepy Prime cannot make yet, with what to do instead. */
-export function unsupported(asset: Pick<Asset, "type" | "description" | "purpose">): string | null {
+export function unsupported(asset: Pick<Asset, "type" | "description" | "purpose" | "use">): string | null {
   const text = `${asset.description} ${asset.purpose}`;
   if (asset.type === "model" && /\b(rigged?|rigging|skeleton|skinned|animated|walk cycle|idle animation)\b/i.test(text))
     return "Rigged or animated 3D models can't be generated. Use a static model that the game moves in code, or a sprite.";
   if (asset.type === "sprite" && /\b(sprite ?sheet|animation frames?|walk cycle)\b/i.test(text))
     return "Frame-by-frame animation can't be generated yet. Use one picture that the game moves in code.";
+  if (asset.use && /\b(animated|animation|sprite ?sheet)\b/i.test(text))
+    return "Animated pictures can't be made for a mod yet. Use one that stands still, or one of Minecraft's own.";
   return null;
+}
+
+/** Long, thin things only stay readable on a small square when they lie across it, as Minecraft's own tools do. */
+const LONG =
+  /\b(tool|weapon|sword|bow|crossbow|axe|pickaxe|shovel|hoe|spear|trident|staff|wand|rod|stick|hammer|mace|dagger|knife|katana|blade|arrow|flute|whistle|key|torch|spoon|scythe|sickle|club|lance)s?\b/i;
+
+/** What a picture needs so it can still be read at 16×16 pixels. */
+function askForPixels({ use, description, purpose }: Asset): string {
+  if (use!.kind === "block")
+    return "Make one square picture of this surface alone, seen straight on, filling the picture from edge to edge. Large simple shapes, few colors, flat even light. The left and right edges fit together, and so do the top and bottom. No perspective, objects, shadow, text or border.";
+  const pose = LONG.test(`${description} ${purpose}`)
+    ? "It lies diagonally, from the bottom left corner to the top right corner."
+    : "It faces the viewer and fills the square.";
+  return `Make one picture of this single object, bold and chunky, with thick simple shapes, few colors and a dark outline. ${pose} Flat light, on a plain pure white background. No shadow, ground, text or border.`;
 }
 
 const ASK: Record<AssetType, (asset: Asset) => string> = {
@@ -84,10 +100,12 @@ export function buildRequest(
   const visual = VISUAL.includes(asset.type);
   // Only pictures can be references, and only for pictures.
   const shown = visual ? references.slice(0, 3) : [];
+  const ask = asset.use ? askForPixels(asset) : ASK[asset.type](asset);
+  const cutout = asset.use?.kind === "item";
   const lines = [
-    `For the game "${project.name}", make: ${asset.description}`,
+    `For the ${asset.use ? "Minecraft mod" : "game"} "${project.name}", make: ${asset.description}`,
     `It is used as: ${asset.purpose}.`,
-    ASK[asset.type](asset),
+    ask,
     note ? `Change from the last version: ${note}` : "",
     style && visual
       ? "Match the colors, line work and level of detail of the attached style reference. Its subject must not appear anywhere in the new picture unless it is asked for above."
@@ -100,7 +118,7 @@ export function buildRequest(
     `Use only these models: ${names.join(", ")}. If one is missing, stop and say so instead of using another.`,
     visual ? (style || shown.length ? STYLED : PLAIN) : "",
     asset.type === "model" ? 'Use the 3D template "Studio TRELLIS.2 + TRELLIS.2 Texture". Never use SUPRA-Tex.' : "",
-    asset.type === "sprite" ? "Do not remove the background yourself; that happens afterwards." : "",
+    asset.type === "sprite" || cutout ? "Do not remove the background yourself; that happens afterwards." : "",
     "Work without asking questions. Make exactly one result and accept the first that is complete.",
     "Do not write, edit or rebuild files with code.",
   ];
@@ -111,7 +129,7 @@ export function buildRequest(
     instructions: instructions.filter(Boolean).join("\n"),
     expect: EXPECT[asset.type],
     intent: project.intent,
-    finish: FINISH[asset.type](asset),
+    finish: cutout ? FINISH.sprite(asset) : FINISH[asset.type](asset),
     media: [
       ...(style && visual ? [{ name: style.name, title: "style reference", data: Buffer.from(style.data).toString("base64") }] : []),
       ...shown.map((one, at) => ({ name: one.name, title: `reference ${at + 1}`, data: Buffer.from(one.data).toString("base64") })),
@@ -126,6 +144,7 @@ export function buildRequest(
       maxSeconds: asset.limits.maxSeconds,
       seconds: asset.type === "music" ? musicSeconds(asset) : undefined,
       maxBytes: asset.limits.maxBytes,
+      ...(asset.use ? { ask } : {}),
     },
   };
 }

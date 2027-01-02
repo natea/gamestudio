@@ -64,6 +64,8 @@ export interface RenderRequest {
     /** How long a music track is asked to be. */
     seconds?: number;
     maxBytes?: number;
+    /** How to draw it, when that isn't the usual way for its type. */
+    ask?: string;
   };
 }
 

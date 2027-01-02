@@ -23,7 +23,7 @@ import { HiggsfieldApiProvider, HiggsfieldProvider, type Runner } from "@studio/
 import { checkAddress, WanGPProvider } from "@studio/render-wangp";
 import type { Build } from "./build.ts";
 import { type Home, keychain, type SavedModel, type SecretStore, type SecretsPlace, type Settings } from "./home.ts";
-import { OpenProject } from "./project.ts";
+import { hasPictures, OpenProject } from "./project.ts";
 import { Speech } from "./speech.ts";
 
 export interface StudioOptions {
@@ -175,7 +175,8 @@ export class Studio {
     // A game with an asset still being made is opened at once, so the asset enters it without anyone looking at the game.
     for (const { root } of core.listProjects(this.settings.projects)) {
       const { active } = new core.AssetService(root, () => null);
-      if (active.length) void this.project(basename(root)).catch((error) => console.error(error));
+      // So is a mod with a picture that still has to be tested.
+      if (active.length || hasPictures(root)) void this.project(basename(root)).catch((error) => console.error(error));
     }
     let busy = false;
     this.timer = setInterval(async () => {
